@@ -270,7 +270,7 @@ function drawGroundBase(){
   road(0,-HALF,0,HALF,10); road(150,-HALF,150,HALF,10); road(-HALF,0,HALF,0,10); road(-HALF,-150,HALF,-150,10);
   for(const s of [80,115,185,220]){ road(s,TOWN.z0,s,TOWN.z1,8,false); road(TOWN.x0,-s,TOWN.x1,-s,8,false); }
   // HQ pad
-  g.fillStyle='#9a9a92'; g.fillRect(toC(HQ.x-26),toC(HQ.z-14),sC(38),sC(28));
+  g.fillStyle='#9a9a92'; g.fillRect(toC(HQ.x-16),toC(HQ.z-14),sC(30),sC(52));
 }
 function scarAt(x,z,r,alpha=.2){g.fillStyle=`rgba(${70+Math.random()*25|0},${54+Math.random()*16|0},38,${alpha})`;g.beginPath();g.arc(toC(x),toC(z),Math.max(1,sC(r)),0,6.283);g.fill();groundDirty=true}
 
@@ -308,7 +308,7 @@ function buildWorld(seed){
   R=mulberry32(seed);
   drawGroundBase();
   // HQ
-  addProp(mkGarage(),HQ.x-18,HQ.z,{kind:'hq',solid:true,r:8,tough:99});
+  {const gar=mkGarage();gar.rotation.y=Math.PI/2;addProp(gar,HQ.x-2,HQ.z+26,{kind:'hq',solid:true,r:8,tough:99})}
   mkZone(HQ.x,HQ.z,10);
   // Town
   const centers=[97.5,132.5,167.5,202.5];
@@ -791,7 +791,7 @@ function frame(now){
 function commonUpdate(dt,live){
   updateTornados(dt,live);updateDebris(dt);updateCows(dt);updateRockets(dt);updateSparks(dt);updateFallen(dt);
   for(const s of spinners)s.rotation.y+=dt*1.2;
-  for(const z of zones){z.ring.material.opacity=.6+.35*Math.sin(game.time*4);z.beam.material.opacity=.18+.1*Math.sin(game.time*3)}
+  for(const z of zones){z.ring.material.opacity=.6+.35*Math.sin(game.time*4);z.beam.material.opacity=.18+.1*Math.sin(game.time*3);z.beam.visible=!(game.state!=='menu'&&Math.hypot(P.x-z.x,P.z-z.z)<z.r+6)}
   clouds.material.map.offset.x+=dt*.004;clouds.material.map.offset.y+=dt*.002;
   // storm mood
   let s=0;for(const t of tornados)if(!t.dying)s+=t.ef;game.storm=lerp(game.storm,clamp(s/6,0,1),1-Math.exp(-.5*dt));
