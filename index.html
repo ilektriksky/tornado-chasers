@@ -149,6 +149,11 @@ h2{font-family:var(--display);font-weight:400;font-size:17px;margin:18px 0 8px;l
       <button class="diff sel" type="button" data-d="rookie"><b>ROOKIE</b><span>Slow storms, tough truck, no game over. Great for little chasers.</span></button>
       <button class="diff" type="button" data-d="pro"><b>PRO</b><span>Faster, meaner storms. Lose if the town gets wrecked.</span></button>
     </div>
+    <h2>GRAPHICS</h2>
+    <div class="diffs">
+      <button class="diff" type="button" data-q="high"><b>FANCY</b><span>Grass, glow and sharp shadows. Best on computers.</span></button>
+      <button class="diff" type="button" data-q="low"><b>FAST</b><span>Smoother on tablets and older laptops.</span></button>
+    </div>
     <h2>HOW TO STOP A TORNADO</h2>
     <ol class="how">
       <li>Follow the yellow arrow to the nearest tornado.</li>
@@ -183,6 +188,13 @@ h2{font-family:var(--display);font-weight:400;font-size:17px;margin:18px 0 8px;l
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/CopyShader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/LuminosityHighPassShader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/EffectComposer.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/RenderPass.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/ShaderPass.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/UnrealBloomPass.js"></script>
+
 <script>
 (()=>{
 'use strict';
@@ -248,7 +260,7 @@ const NOISE_SKY=`float hash3(vec3 p){p=fract(p*0.3183099+.1);p*=17.0;return frac
 // sky dome: dark storm overhead, pale band low on the horizon
 const skyMat=new THREE.ShaderMaterial({uniforms:{uTime:{value:0},uTop:{value:new THREE.Color(0x5d6873)},uHor:{value:new THREE.Color(0xa3adb5)},uGlow:{value:new THREE.Color(0xcfc7a8)},uStorm:{value:0},uFlash:{value:0}},
   vertexShader:'varying vec3 vD;void main(){vD=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
-  fragmentShader:'uniform vec3 uTop,uHor,uGlow;uniform float uStorm,uFlash,uTime;varying vec3 vD;'+NOISE_SKY+'void main(){float y=vD.y;vec3 c=mix(uHor,uTop,smoothstep(-0.02,0.45,y));if(y>0.0){vec2 q=vD.xz/(y+0.12)*1.6+vec2(uTime*0.015,uTime*0.008);float n=fbm(vec3(q,uTime*0.01));float m=smoothstep(0.0,0.25,y);c=mix(c,c*(0.55+0.7*n),m*0.8);}c+=uGlow*0.35*exp(-abs(y-0.015)*30.0)*(1.0-uStorm*0.4);c+=uFlash*0.5;gl_FragColor=vec4(c,1.0);}',
+  fragmentShader:'uniform vec3 uTop,uHor,uGlow;uniform float uStorm,uFlash,uTime;varying vec3 vD;'+NOISE_SKY+'void main(){float y=vD.y;vec3 c=mix(uHor,uTop,smoothstep(-0.02,0.45,y));if(y>0.0){vec2 q=vD.xz/(y+0.12)*1.6+vec2(uTime*0.015,uTime*0.008);float n=fbm(vec3(q,uTime*0.01));float m=smoothstep(0.0,0.25,y);c=mix(c,c*(0.55+0.7*n),m*0.8);}c+=uGlow*0.14*exp(-abs(y-0.015)*30.0)*(1.0-uStorm*0.5);c+=uFlash*0.5;gl_FragColor=vec4(c,1.0);}',
   side:THREE.BackSide,depthWrite:false,fog:false});
 const sky=new THREE.Mesh(new THREE.SphereGeometry(480,32,16),skyMat);sky.renderOrder=-10;scene.add(sky);
 const SKY_TOP_CALM=new THREE.Color(0x5d6873),SKY_TOP_STORM=new THREE.Color(0x262c32),HOR_CALM=new THREE.Color(0xa3adb5),HOR_STORM=new THREE.Color(0x6f7d70);
@@ -297,9 +309,97 @@ function drawGroundBase(){
 }
 function scarAt(x,z,r,alpha=.2){g.fillStyle=`rgba(${70+Math.random()*25|0},${54+Math.random()*16|0},38,${alpha})`;g.beginPath();g.arc(toC(x),toC(z),Math.max(1,sC(r)),0,6.283);g.fill();groundDirty=true}
 
+// ================= TERRAIN (gentle hills, flat roads/town/farmyards) =================
+let HMAP=null,heightTex=null,grass=null;const HN=257;
+function hAt(x,z){if(!HMAP)return 0;const fx=clamp((x+HALF)/WORLD*(HN-1),0,HN-1.001),fz=clamp((z+HALF)/WORLD*(HN-1),0,HN-1.001);
+  const i=fx|0,j=fz|0,u=fx-i,v=fz-j;const a=HMAP[j*HN+i],b=HMAP[j*HN+i+1],c=HMAP[(j+1)*HN+i],d=HMAP[(j+1)*HN+i+1];return (a*(1-u)+b*u)*(1-v)+(c*(1-u)+d*u)*v}
+function bakeTerrain(farms){
+  HMAP=new Float32Array(HN*HN);
+  for(let j=0;j<HN;j++)for(let i=0;i<HN;i++){
+    const x=-HALF+i*WORLD/(HN-1),z=-HALF+j*WORLD/(HN-1);
+    const dRoad=Math.min(Math.abs(x),Math.abs(x-150),Math.abs(z),Math.abs(z+150));
+    let m=clamp((dRoad-9)/26,0,1);
+    const tx=Math.max(TOWN.x0-x,0,x-TOWN.x1),tz=Math.max(TOWN.z0-z,0,z-TOWN.z1);m=Math.min(m,clamp((Math.hypot(tx,tz)-6)/26,0,1));
+    m=Math.min(m,clamp((Math.hypot(x-HQ.x,z-HQ.z)-34)/26,0,1));
+    for(const f of farms)m=Math.min(m,clamp((Math.hypot(x-f.x,z-f.z)-32)/22,0,1));
+    m*=clamp((HALF-Math.max(Math.abs(x),Math.abs(z)))/40,0,1);m=m*m*(3-2*m);
+    const h=3.4*Math.sin(x*.012+1.3)*Math.cos(z*.010-.7)+2.0*Math.sin(x*.027+z*.019)+1.1*Math.cos(x*.041-z*.033+2)+1.2;
+    HMAP[j*HN+i]=h*m;
+  }
+  const geo=new THREE.PlaneGeometry(WORLD,WORLD,192,192),pa=geo.attributes.position;
+  for(let i=0;i<pa.count;i++)pa.setZ(i,hAt(pa.getX(i),-pa.getY(i)));
+  geo.computeVertexNormals();ground.geometry.dispose();ground.geometry=geo;
+  const data=new Uint8Array(HN*HN*4);for(let i=0;i<HN*HN;i++){data[i*4]=clamp(Math.round((HMAP[i]/16+.5)*255),0,255);data[i*4+3]=255}
+  if(heightTex)heightTex.dispose();heightTex=new THREE.DataTexture(data,HN,HN,THREE.RGBAFormat);heightTex.magFilter=heightTex.minFilter=THREE.LinearFilter;heightTex.needsUpdate=true;
+  if(grass)grass.material.uniforms.uHeight.value=heightTex;
+}
+
+// ================= GRASS & CROPS (GPU instanced, follows the camera) =================
+const GRASS_MAX=26000,GRASS_S=84;
+function makeGrass(){
+  const pos=[],idx=[];const SEG=3;
+  for(let i=0;i<=SEG;i++){const y=i/SEG;pos.push(-.07,y,0,.07,y,0)}
+  for(let i=0;i<SEG;i++){const a=i*2;idx.push(a,a+1,a+2,a+1,a+3,a+2)}
+  const ig=new THREE.InstancedBufferGeometry();ig.setIndex(idx);ig.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  const off=new Float32Array(GRASS_MAX*3);for(let i=0;i<GRASS_MAX;i++){off[i*3]=Math.random()*GRASS_S;off[i*3+1]=Math.random()*GRASS_S;off[i*3+2]=Math.random()}
+  ig.setAttribute('offset',new THREE.InstancedBufferAttribute(off,3));ig.instanceCount=GRASS_MAX;
+  const mat=new THREE.ShaderMaterial({uniforms:THREE.UniformsUtils.merge([THREE.UniformsLib.fog,{uCam:{value:new THREE.Vector2()},uTime:{value:0},uWind:{value:0},uLight:{value:1},uS:{value:GRASS_S},uGround:{value:null},uHeight:{value:null}}]),
+    vertexShader:`attribute vec3 offset;uniform vec2 uCam;uniform float uTime,uWind,uS;uniform sampler2D uGround,uHeight;varying vec3 vCol;
+      #include <fog_pars_vertex>
+      void main(){vec2 o=offset.xy;float rnd=offset.z;vec2 wp=o+uS*floor((uCam-o)/uS+0.5);
+        vec3 gc=texture2D(uGround,vec2((wp.x+400.0)/800.0,1.0-(wp.y+400.0)/800.0)).rgb;
+        float mx=max(gc.r,max(gc.g,gc.b)),mn=min(gc.r,min(gc.g,gc.b));
+        float hgt=(0.5+rnd*0.65)*smoothstep(0.1,0.2,mx-mn)*smoothstep(0.24,0.34,mx);
+        if(gc.r>gc.g*0.93&&gc.r>0.62)hgt*=1.35;
+        hgt*=1.0-smoothstep(uS*0.34,uS*0.5,length(wp-uCam));
+        if(abs(wp.x)>397.0||abs(wp.y)>397.0)hgt=0.0;
+        float gh=(texture2D(uHeight,vec2((wp.x+400.0)/800.0,(wp.y+400.0)/800.0)).r-0.5)*16.0;
+        float t=position.y;float w=position.x*(1.0-t*0.85)*(0.8+rnd*0.7);float ang=rnd*31.4;
+        vec3 q=vec3(w*cos(ang),t*hgt,w*sin(ang));
+        float sw=sin(uTime*(2.0+uWind*3.0)+wp.x*0.15+wp.y*0.12)*(0.22+uWind*0.6)+sin(uTime*3.7+wp.x*0.5)*0.07;
+        q.x+=sw*t*t*hgt;q.z+=sw*0.5*t*t*hgt;
+        vCol=gc*(0.62+0.6*t)*(0.88+rnd*0.28);
+        vec4 mvPosition=viewMatrix*vec4(wp.x+q.x,gh+q.y,wp.y+q.z,1.0);gl_Position=projectionMatrix*mvPosition;
+        #include <fog_vertex>
+      }`,
+    fragmentShader:`uniform float uLight;varying vec3 vCol;
+      #include <fog_pars_fragment>
+      void main(){gl_FragColor=vec4(vCol*uLight,1.0);
+      #include <fog_fragment>
+      }`,side:THREE.DoubleSide,fog:true});
+  mat.uniforms.uGround.value=groundTex;mat.uniforms.uHeight.value=heightTex;
+  const m=new THREE.Mesh(ig,mat);m.frustumCulled=false;scene.add(m);return m;
+}
+grass=makeGrass();
+
+// ================= GLOW (bloom) & GRAPHICS QUALITY =================
+let composer=null,bloom=null;
+function setupComposer(){
+  if(!THREE.EffectComposer||!THREE.RenderPass||!THREE.UnrealBloomPass)return;
+  try{
+    const rt=renderer.capabilities.isWebGL2&&THREE.WebGLMultisampleRenderTarget?new THREE.WebGLMultisampleRenderTarget(innerWidth,innerHeight,{format:THREE.RGBAFormat}):undefined;
+    composer=new THREE.EffectComposer(renderer,rt);composer.addPass(new THREE.RenderPass(scene,camera));
+    bloom=new THREE.UnrealBloomPass(new THREE.Vector2(innerWidth,innerHeight),.5,.4,.9);composer.addPass(bloom);composer.setSize(innerWidth,innerHeight);
+  }catch(e){composer=null}
+}
+setupComposer();
+let quality='high';
+try{quality=localStorage.getItem('sc-quality')||(matchMedia('(pointer:coarse)').matches?'low':'high')}catch(e){quality=matchMedia('(pointer:coarse)').matches?'low':'high'}
+function applyQuality(q){
+  quality=q;try{localStorage.setItem('sc-quality',q)}catch(e){}
+  const hi=q==='high';
+  renderer.setPixelRatio(hi?Math.min(devicePixelRatio,2):Math.min(devicePixelRatio,1.25));renderer.setSize(innerWidth,innerHeight);
+  if(composer)composer.setSize(innerWidth,innerHeight);
+  grass.geometry.instanceCount=hi?GRASS_MAX:9000;
+  const sm=hi?2048:1024;if(sun.shadow.mapSize.x!==sm){sun.shadow.mapSize.set(sm,sm);if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null}}
+  document.querySelectorAll('[data-q]').forEach(b=>b.classList.toggle('sel',b.dataset.q===q));
+}
+addEventListener('resize',()=>{if(composer)composer.setSize(innerWidth,innerHeight)});
+function renderFrame(){if(composer&&quality==='high')composer.render();else renderer.render(scene,camera)}
+
 // ================= WORLD PROPS =================
 let worldGrp=null, props=[], solids=[], cows=[], zones=[], spinners=[], totalValue=0;
-function addProp(obj,x,z,o){obj.position.set(x,0,z);worldGrp.add(obj);const p=Object.assign({obj,x,z,alive:true,inAir:false,tough:1,value:0,r:1,h:3},o);props.push(p);if(p.solid)solids.push(p);if(p.kind==='cow')cows.push(p);totalValue+=p.value;return p}
+function addProp(obj,x,z,o){obj.position.set(x,hAt(x,z),z);worldGrp.add(obj);const p=Object.assign({obj,x,z,alive:true,inAir:false,tough:1,value:0,r:1,h:3},o);props.push(p);if(p.solid)solids.push(p);if(p.kind==='cow')cows.push(p);totalValue+=p.value;return p}
 function mkBarn(){const g=new THREE.Group();box(10,6,14,0xa3352b,0,3,0,g);prism(10.8,4.4,14.6,0x4a4440,0,6,0,g);box(4.4,4.6,.2,0xf2efe6,0,2.3,7.05,g);box(.4,4.6,.25,0xa3352b,0,2.3,7.1,g);box(2.2,1.6,.2,0xf2efe6,0,7.3,7.1,g);return g}
 function mkHouse(){const g=new THREE.Group();const col=pick([0xe8e1cf,0xd8c9a3,0xc9d6df,0xf1e7d0,0xb9d0b0]);box(8,4.6,7,col,0,2.3,0,g);prism(8.8,3,7.6,pick([0x5a4a42,0x3e4a56,0x6b3b30]),0,4.6,0,g);box(1.3,2.4,.15,0x6b4a2b,0,1.2,3.55,g);box(1.3,1.1,.15,0x2b3440,-2.4,2.6,3.55,g);box(1.3,1.1,.15,0x2b3440,2.4,2.6,3.55,g);box(.9,2.4,.9,0x7a4a3a,2.4,6.6,-1.4,g);g.userData.col=col;return g}
 function mkSilo(){const g=new THREE.Group();cyl(2.6,14,0xb9bdbf,0,7,0,g);mesh(DOME,0x8f969b,2.65,2.2,2.65,0,14,0,g);cyl(2.65,.3,0x8f969b,0,4.5,0,g);cyl(2.65,.3,0x8f969b,0,9.5,0,g);return g}
@@ -353,6 +453,7 @@ function buildWorld(seed){
     if(!farOK(fx,fz,farms,95))continue;
     farms.push({x:fx,z:fz});
   }
+  bakeTerrain(farms);
   for(const f of farms){
     const rot=Math.floor(R()*4)*Math.PI/2, c=Math.cos(rot), s=Math.sin(rot);
     const at=(ox,oz)=>[f.x+ox*c-oz*s,f.z+ox*s+oz*c];
@@ -608,7 +709,7 @@ function updateTornados(dt,live){
     t.heading+=turn*dt;
     const sp=t.speed*(live?D.tSpeed:.6)*(t.grow<1?.3:1);
     t.x+=Math.cos(t.heading)*sp*dt;t.z+=Math.sin(t.heading)*sp*dt;
-    t.group.position.set(t.x,0,t.z);
+    t.group.position.set(t.x,hAt(t.x,t.z),t.z);
     updateTornadoVisual(t,dt);
     if(t.grow<.9)continue;
     const Rc=coreR(t);
@@ -656,15 +757,15 @@ function updateDebris(dt){
     }else if(d.state==='fly'){
       d.vy-=24*dt;o.position.x+=d.vx*dt;o.position.y+=d.vy*dt;o.position.z+=d.vz*dt;o.rotation.x+=d.sx*dt;o.rotation.z+=d.sz*dt;
       d.vx*=Math.exp(-.3*dt);d.vz*=Math.exp(-.3*dt);
-      if(o.position.y<=d.base){
-        o.position.x=clamp(o.position.x,-HALF+3,HALF-3);o.position.z=clamp(o.position.z,-HALF+3,HALF-3);o.position.y=d.base;
+      const gy=hAt(o.position.x,o.position.z);if(o.position.y<=d.base+gy){
+        o.position.x=clamp(o.position.x,-HALF+3,HALF-3);o.position.z=clamp(o.position.z,-HALF+3,HALF-3);o.position.y=d.base+hAt(o.position.x,o.position.z);
         if(d.prop&&d.prop.kind==='cow'){const c=d.prop;o.rotation.set(0,Math.random()*6.28,0);c.x=o.position.x;c.z=o.position.z;c.home={x:c.x,z:c.z};c.alive=true;c.inAir=false;debris.splice(i,1);if(game.state==='play'&&Math.hypot(c.x-P.x,c.z-P.z)<60)SFX.moo();continue}
         d.state='landed';d.life=0;
-        if(d.prop){o.rotation.set(Math.PI/2,Math.random()*6.28,0);o.rotation.order='YXZ';o.position.y=d.prop.kind==='tree'?.4:0}
+        if(d.prop){o.rotation.set(Math.PI/2,Math.random()*6.28,0);o.rotation.order='YXZ';o.position.y=hAt(o.position.x,o.position.z)+(d.prop.kind==='tree'?.4:0)}
         else{o.rotation.set(0,o.rotation.y,0)}
         if(d.prop){d.prop.x=o.position.x;d.prop.z=o.position.z}
       }
-    }else{d.life+=dt;if(d.life>16)o.position.y-=dt*.6;if(d.life>20){worldGrp.remove(o);debris.splice(i,1)}}
+    }else{d.life+=dt;if(d.life>16)o.position.y-=dt*.6;if(d.prop&&d.prop.kind==='cow')o.position.y=hAt(o.position.x,o.position.z);if(d.life>20){worldGrp.remove(o);debris.splice(i,1)}}
   }
 }
 function updateCows(dt){
@@ -672,7 +773,7 @@ function updateCows(dt){
     if(!c.alive)continue;
     c.walk-=dt;if(c.walk<-rand(1,4)){c.walk=rand(1,3);c.dir=Math.random()*6.28;const hx=c.home.x-c.x,hz=c.home.z-c.z;if(hx*hx+hz*hz>100)c.dir=Math.atan2(hz,hx)}
     if(c.walk>0){c.x+=Math.cos(c.dir)*.9*dt;c.z+=Math.sin(c.dir)*.9*dt;c.obj.rotation.y=-c.dir}
-    c.obj.position.x=c.x;c.obj.position.z=c.z;
+    c.obj.position.set(c.x,hAt(c.x,c.z),c.z);
   }
 }
 
@@ -701,8 +802,8 @@ const ROCKET_GEO=new THREE.CylinderGeometry(.18,.18,1.1,8);
 function launchFirework(near,nd){
   const fx=Math.sin(P.h),fz=Math.cos(P.h);const inside=near&&nd<coreR(near)*1.05;
   const x=P.x-fx*1.8,z=P.z-fz*1.8;const hue=Math.random();
-  const m=new THREE.Mesh(ROCKET_GEO,EM(new THREE.Color().setHSL(hue,1,.6).getHex()));m.position.set(x,2.8,z);scene.add(m);
-  const r={m,x,y:2.8,z,t:inside?near:null,ang:inside?Math.atan2(z-near.z,x-near.x):0,rad:inside?Math.hypot(x-near.x,z-near.z):0,vx:fx*4+rand(-2,2),vz:fz*4+rand(-2,2),vy:34,life:0,max:inside?1.4:1.15,hue};
+  const m=new THREE.Mesh(ROCKET_GEO,EM(new THREE.Color().setHSL(hue,1,.6).getHex()));const y0=hAt(x,z)+2.8;m.position.set(x,y0,z);scene.add(m);
+  const r={m,x,y:y0,z,t:inside?near:null,ang:inside?Math.atan2(z-near.z,x-near.x):0,rad:inside?Math.hypot(x-near.x,z-near.z):0,vx:fx*4+rand(-2,2),vz:fz*4+rand(-2,2),vy:34,life:0,max:inside?1.4:1.15,hue};
   rockets.push(r);SFX.whistle();
   if(inside){
     near.scan=Math.min(100,near.scan+100/(1+near.ef*.75)*DIFF[game.diff].scan);
@@ -724,7 +825,7 @@ function updateRockets(dt){
 function lightning(){
   const t=tornados.length?tornados[Math.floor(Math.random()*tornados.length)]:null;if(!t)return;
   game.flash=1;const pts=[];let x=t.x+rand(-60,60),z=t.z+rand(-60,60),y=t.H+10;
-  while(y>0){pts.push(new THREE.Vector3(x,y,z));y-=rand(6,14);x+=rand(-5,5);z+=rand(-5,5)}pts.push(new THREE.Vector3(x,0,z));
+  while(y>0){pts.push(new THREE.Vector3(x,y,z));y-=rand(6,14);x+=rand(-5,5);z+=rand(-5,5)}pts.push(new THREE.Vector3(x,hAt(x,z),z));
   const line=new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),new THREE.LineBasicMaterial({color:0xeef4ff}));scene.add(line);bolts.push({line,life:.18});
   const d=Math.hypot(x-P.x,z-P.z);setTimeout(()=>SFX.thunder(clamp(1-d/400,.15,1)),Math.min(2500,d*4));
 }
@@ -810,7 +911,7 @@ function updatePlayer(dt){
   const [near,nd]=nearestTornado();
   if(P.wreck){
     const w=P.wreck;w.t+=dt;w.vy-=30*dt;w.y+=w.vy*dt;if(w.y<0){w.y=0;w.vy=-w.vy*.3;w.sx*=.5;w.sz*=.5}
-    truck.root.position.set(P.x,w.y,P.z);truck.root.rotation.x+=w.sx*dt;truck.root.rotation.z+=w.sz*dt;
+    truck.root.position.set(P.x,w.y+hAt(P.x,P.z),P.z);truck.root.rotation.x+=w.sx*dt;truck.root.rotation.z+=w.sz*dt;
     if(w.t>3.2){P.wreck=null;P.hp=100;placeTruckAtHQ();toast('Back at HQ.\nGo get ’em!',2,2)}
     updateTrailer();return [near,nd];
   }
@@ -842,7 +943,7 @@ function updatePlayer(dt){
     if(!p.alive||p.inAir||p.solid)continue;const dx=p.x-P.x,dz=p.z-P.z,d2=dx*dx+dz*dz;if(d2>9)continue;
     if(p.kind==='tree'&&!p.fallen&&Math.abs(P.speed)>4){p.fallen=true;p.fallT=0;p.obj.rotation.y=P.h+(P.speed<0?Math.PI:0);SFX.crack();P.speed*=.85}
     else if(p.kind==='pole'&&!p.fallen&&Math.abs(P.speed)>4){p.fallen=true;p.fallT=0;p.obj.rotation.order='YXZ';p.obj.rotation.y=P.h;SFX.crack();P.speed*=.8}
-    else if(p.kind==='hay'||p.kind==='cow'){const d=Math.sqrt(d2)||.01;p.x=P.x+dx/d*3;p.z=P.z+dz/d*3;p.obj.position.x=p.x;p.obj.position.z=p.z;if(p.kind==='hay')p.obj.rotation.y+=.3;if(p.kind==='cow'&&P.mooCd<=0){SFX.moo();P.mooCd=2}}
+    else if(p.kind==='hay'||p.kind==='cow'){const d=Math.sqrt(d2)||.01;p.x=P.x+dx/d*3;p.z=P.z+dz/d*3;p.obj.position.set(p.x,hAt(p.x,p.z),p.z);if(p.kind==='hay')p.obj.rotation.y+=.3;if(p.kind==='cow'&&P.mooCd<=0){SFX.moo();P.mooCd=2}}
   }
   // fireworks
   P.fwCd-=dt;P.fw=Math.min(v.fw,P.fw+dt/D.fwRegen);
@@ -854,7 +955,7 @@ function updatePlayer(dt){
     else if(near.scan<100){P.hint='Scan it first! Fireworks!';P.hintT=.3}
     else if(P.tank<=0){P.hint='Absorber empty! Refill at a blue ring.';P.hintT=.3}
     else{P.absorbing=true;const amt=Math.min(P.tank,D.drain*dt);P.tank-=amt;near.power-=amt;near.tint=Math.min(1,near.tint+dt*2);
-      for(let i=0;i<7;i++){const a=Math.random()*6.283;spark(P.tx+rand(-.5,.5),3.2,P.tz+rand(-.5,.5),Math.cos(a)*rand(1,5)+(near.x-P.tx)*.3,rand(16,30),Math.sin(a)*rand(1,5)+(near.z-P.tz)*.3,rand(1.2,1.8),.45,.7,1,2)}
+      for(let i=0;i<7;i++){const a=Math.random()*6.283;spark(P.tx+rand(-.5,.5),hAt(P.tx,P.tz)+3.2,P.tz+rand(-.5,.5),Math.cos(a)*rand(1,5)+(near.x-P.tx)*.3,rand(16,30),Math.sin(a)*rand(1,5)+(near.z-P.tz)*.3,rand(1.2,1.8),.45,.7,1,2)}
       if(near.power<=0)killTornado(near)}
   }
   // refill zones
@@ -865,9 +966,11 @@ function updatePlayer(dt){
   if(P.hp<=0){P.hp=0;P.wreck={t:0,y:0,vy:24,sx:rand(-5,5),sz:rand(-6,6)};toast('TRUCK WRECKED!\nTowing you back to HQ…',3,3);SFX.wreck();P.speed=0;P.px=P.pz=0}
   // model
   const lift=inCore?Math.max(0,inCore.ef*.45-v.weight)*1.2:0;
-  truck.root.position.set(P.x,lift*(.6+.4*Math.sin(game.time*7)),P.z);
+  const gyT=hAt(P.x,P.z);truck.root.position.set(P.x,gyT+lift*(.6+.4*Math.sin(game.time*7)),P.z);
+  {const fx2=Math.sin(P.h),fz2=Math.cos(P.h),hf=hAt(P.x+fx2*2.4,P.z+fz2*2.4),hb=hAt(P.x-fx2*2.4,P.z-fz2*2.4),hl=hAt(P.x+fz2*1.2,P.z-fx2*1.2),hr=hAt(P.x-fz2*1.2,P.z+fx2*1.2);
+   P.slopeP=lerp(P.slopeP||0,-Math.atan2(hf-hb,4.8),1-Math.exp(-10*dt));P.slopeR=lerp(P.slopeR||0,Math.atan2(hl-hr,2.4),1-Math.exp(-10*dt));}
   const roll=-P.steerVis*P.speed*.004+(inCore?Math.sin(game.time*17)*.04*inCore.ef/v.weight:0);
-  truck.root.rotation.set(-thr*.02*Math.sign(P.speed||1)+(road?0:Math.sin(game.time*22)*.008*Math.min(1,Math.abs(P.speed)/20)),P.h,roll);
+  truck.root.rotation.set(P.slopeP-thr*.02*Math.sign(P.speed||1)+(road?0:Math.sin(game.time*22)*.008*Math.min(1,Math.abs(P.speed)/20)),P.h,roll+P.slopeR);
   for(const w of truck.wheels)w.rotation.x+=P.speed*dt/.6;for(const s of truck.steer)s.rotation.y=P.steerVis*.45;
   updateTrailer();
   P.wind=wind;P.inCore=inCore;
@@ -876,7 +979,7 @@ function updatePlayer(dt){
 function updateTrailer(){
   const fx=Math.sin(P.h),fz=Math.cos(P.h);const hx=P.x+fx*truck.hitch,hz=P.z+fz*truck.hitch;
   let vx=hx-P.tx,vz=hz-P.tz;const d=Math.hypot(vx,vz)||1;vx/=d;vz/=d;P.tx=hx-vx*truck.L;P.tz=hz-vz*truck.L;
-  truck.tr.position.set(P.tx,P.wreck?Math.max(0,P.wreck.y*.4):0,P.tz);truck.tr.rotation.y=Math.atan2(vx,vz);
+  const gyTr=hAt(P.tx,P.tz);truck.tr.position.set(P.tx,gyTr+(P.wreck?Math.max(0,P.wreck.y*.4):0),P.tz);truck.tr.rotation.order='YXZ';truck.tr.rotation.y=Math.atan2(vx,vz);truck.tr.rotation.x=-Math.atan2(hAt(hx,hz)-gyTr,truck.L)*.8;
   for(const w of truck.trWheels)w.rotation.x+=P.speed*.016/.55;
 }
 function updateFallen(dt){for(const p of props){if(p.fallen&&p.fallT!==undefined&&p.fallT<1&&!p.inAir){p.fallT=Math.min(1,p.fallT+dt*2.2);p.obj.rotation.x=p.fallT*p.fallT*Math.PI*.47}}}
@@ -887,11 +990,13 @@ function updateCamera(dt,near,nd){
   const fx=Math.sin(P.h),fz=Math.cos(P.h);
   const close=near?clamp(1-nd/(coreR(near)*6),0,1):0;
   const back=19+close*8,up=9.5+close*6;
-  const tgt=new THREE.Vector3(P.x-fx*back,up+(truck.root.position.y),P.z-fz*back);
+  const tgt=new THREE.Vector3(P.x-fx*back,up+truck.root.position.y,P.z-fz*back);
   camPos.lerp(tgt,1-Math.exp(-4.5*dt));
+  let minY=hAt(camPos.x,camPos.z)+2.5;for(const p of solids){if(!p.alive)continue;const dd=Math.hypot(camPos.x-p.x,camPos.z-p.z);if(dd<p.r+2.5)minY=Math.max(minY,hAt(p.x,p.z)+p.h+3)}
+  if(camPos.y<minY)camPos.y=lerp(camPos.y,minY,1-Math.exp(-10*dt));
   const shake=(P.inCore?P.inCore.ef*.12:0)+(P.wind||0)*.08;
   camera.position.set(camPos.x+rand(-shake,shake),camPos.y+rand(-shake,shake),camPos.z+rand(-shake,shake));
-  lookAt.lerp(new THREE.Vector3(P.x+fx*9,2.5+close*10,P.z+fz*9),1-Math.exp(-6*dt));
+  lookAt.lerp(new THREE.Vector3(P.x+fx*9,truck.root.position.y+2.5+close*10,P.z+fz*9),1-Math.exp(-6*dt));
   camera.lookAt(lookAt);
 }
 
@@ -916,7 +1021,9 @@ function frame(now){
   const dt=Math.min((now-last)/1000,.05);last=now;
   if(game.state==='play'){game.time+=dt;playUpdate(dt)}
   else if(game.state==='menu'){game.time+=dt;menuUpdate(dt)}
-  renderer.render(scene,camera);
+  grass.material.uniforms.uCam.value.set(camera.position.x,camera.position.z);grass.material.uniforms.uTime.value=game.time;
+  grass.material.uniforms.uLight.value=hemi.intensity*.95+sun.intensity*.35;grass.material.uniforms.uWind.value=Math.max(game.storm*.4,rainLevel);
+  renderFrame();
 }
 function commonUpdate(dt,live){
   updateTornados(dt,live);updateDebris(dt);updateCows(dt);updateRockets(dt);updateSparks(dt);updateFallen(dt);
@@ -1002,6 +1109,7 @@ for(const key of Object.keys(VEH)){const v=VEH[key];const b=document.createEleme
   b.innerHTML=`<div class="vn">${v.name}</div><div class="vd">${v.desc}</div>`+labels.map((l,i)=>`<div class="stat"><span>${l}</span><div class="bar"><i style="width:${v.stats[i]*20}%"></i></div></div>`).join('');
   b.onclick=()=>{game.veh=key;vehEl.querySelectorAll('.veh').forEach(x=>x.classList.toggle('sel',x.dataset.v===key))};vehEl.appendChild(b)}
 document.querySelectorAll('.diff').forEach(b=>b.onclick=()=>{game.diff=b.dataset.d;document.querySelectorAll('.diff').forEach(x=>x.classList.toggle('sel',x===b))});
+document.querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>applyQuality(b.dataset.q));applyQuality(quality);
 $('startBtn').onclick=startGame;$('againBtn').onclick=startGame;$('menuBtn').onclick=toMenu;$('quitBtn').onclick=toMenu;$('resumeBtn').onclick=togglePause;$('pauseBtn').onclick=togglePause;
 
 setupMenuScene();
