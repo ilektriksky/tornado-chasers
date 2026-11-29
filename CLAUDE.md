@@ -43,7 +43,7 @@ The script is split into sections, each marked by a `// ================= NAME` 
 - **Wind:** the bend formula in `bendAt` is duplicated in `STORM_VERT`. Change both together, or debris and rockets drift away from the visible funnel.
 - **EF10 mega tornado** (requested by the owner's 6-year-old): from wave 4 each spawn has a 5% chance, +5% per wave (max 50%), at most one per wave, and wave 10 always has one. Built in `makeTornado` with `t.mega`: purple, sized like an EF7.5, power 90 (one dually tank). Wind, damage, lift and scan difficulty read `t.fx` (the EF capped at 6), not `t.ef`, so it stays beatable. Use `t.fx` for any new force or damage formula.
 - **Tough buildings:** a tornado can only destroy props whose `tough` value is no higher than its EF rating.
-- **Debug hook:** `window.__game` exposes `{game, P, tornados(), startGame}` for tests.
+- **Debug hook:** `window.__game` exposes `{game, P, tornados(), props(), startGame}` for tests.
 
 ## Testing
 

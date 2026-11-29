@@ -438,17 +438,17 @@ function buildWorld(seed){
   R=mulberry32(seed);
   drawGroundBase();
   // HQ
-  {const gar=mkGarage();gar.rotation.y=Math.PI/2;addProp(gar,HQ.x-2,HQ.z+26,{kind:'hq',solid:true,r:8,tough:99})}
+  {const gar=mkGarage();gar.rotation.y=Math.PI/2;addProp(gar,HQ.x-2,HQ.z+26,{kind:'hq',solid:true,r:8,hx:9,hz:6,tough:99})}
   mkZone(HQ.x,HQ.z,10);
   // Town
   const centers=[97.5,132.5,167.5,202.5];
   for(const bx of centers)for(const bzp of centers){
     const bz=-bzp;
-    if(bx===97.5&&bzp===97.5){addProp(mkFireStation(),bx+7,bz,{kind:'hq',solid:true,r:6,tough:99});mkZone(DEPOT.x-3,DEPOT.z,7.5);continue}
+    if(bx===97.5&&bzp===97.5){addProp(mkFireStation(),bx+7,bz,{kind:'hq',solid:true,r:6,hx:5,hz:9,tough:99});mkZone(DEPOT.x-3,DEPOT.z,7.5);continue}
     if(bx===202.5&&bzp===202.5){addProp(mkTower(),bx,bz,{kind:'tower',solid:true,r:4.4,tough:3,value:5,h:20,mat:M(0x8fc4e0)});continue}
     const ms=pick(townMats);
-    if(R()<.4){const h=rr(14,26);addProp(mkShop(20,20,h,ms,true),bx,bz,{kind:'shop',solid:true,r:10.5,tough:3,value:6,h,mat:ms.plain})}
-    else for(const ox of [-7,7])for(const oz of [-7,7]){if(R()<.15)continue;const m2=pick(townMats);const h=rr(6,13);addProp(mkShop(11,11,h,m2,false),bx+ox,bz+oz,{kind:'shop',solid:true,r:5.8,tough:2,value:3,h,mat:m2.plain})}
+    if(R()<.4){const h=rr(14,26);addProp(mkShop(20,20,h,ms,true),bx,bz,{kind:'shop',solid:true,r:10.5,hx:10,hz:10,tough:3,value:6,h,mat:ms.plain})}
+    else for(const ox of [-7,7])for(const oz of [-7,7]){if(R()<.15)continue;const m2=pick(townMats);const h=rr(6,13);addProp(mkShop(11,11,h,m2,false),bx+ox,bz+oz,{kind:'shop',solid:true,r:5.8,hx:5.5,hz:5.5,tough:2,value:3,h,mat:m2.plain})}
   }
   // Farms
   const farms=[];let tries=0;
@@ -991,8 +991,17 @@ function updatePlayer(dt){
   P.edgeMsg-=dt;
   // collisions
   P.thudCd-=dt;P.mooCd-=dt;
-  for(const p of solids){if(!p.alive)continue;const dx=P.x-p.x,dz=P.z-p.z,rr2=p.r+1.8,d2=dx*dx+dz*dz;
-    if(d2<rr2*rr2){const d=Math.sqrt(d2)||.01;P.x=p.x+dx/d*rr2;P.z=p.z+dz/d*rr2;if(Math.abs(P.speed)>6&&P.thudCd<=0){SFX.thud();P.thudCd=.5}P.speed*=.5}}
+  // The truck is two circles (nose and tail). Square buildings (hx/hz) collide as boxes, the rest as circles.
+  // Push out of the wall, cancel only the wind push and speed that go INTO it, so you can always slide or drive away.
+  for(const off of [1.9,-1.9])for(const p of solids){if(!p.alive)continue;const TR=1.7,cx=P.x+fx*off,cz=P.z+fz*off,dx=cx-p.x,dz=cz-p.z;let nx,nz,pen;
+    if(p.hx){const ix=p.hx-Math.abs(dx),iz=p.hz-Math.abs(dz);
+      if(ix>0&&iz>0){if(ix<iz){nx=Math.sign(dx)||1;nz=0;pen=ix+TR}else{nx=0;nz=Math.sign(dz)||1;pen=iz+TR}} // centre inside: shortest way out
+      else{const ex=dx-clamp(dx,-p.hx,p.hx),ez=dz-clamp(dz,-p.hz,p.hz),d=Math.hypot(ex,ez);if(d>=TR)continue;nx=ex/d;nz=ez/d;pen=TR-d}}
+    else{const rr=p.r+TR,d=Math.hypot(dx,dz);if(d>=rr)continue;nx=d?dx/d:1;nz=d?dz/d:0;pen=rr-d}
+    P.x+=nx*pen;P.z+=nz*pen;
+    const pv=P.px*nx+P.pz*nz;if(pv<0){P.px-=pv*nx;P.pz-=pv*nz}
+    const head=-(fx*nx+fz*nz)*Math.sign(P.speed); // 1 = driving straight into the wall
+    if(head>0){if(Math.abs(P.speed)>6&&head>.5&&P.thudCd<=0){SFX.thud();P.thudCd=.5}P.speed*=1-.5*head}}
   for(const p of props){
     if(!p.alive||p.inAir||p.solid)continue;const dx=p.x-P.x,dz=p.z-P.z,d2=dx*dx+dz*dz;if(d2>9)continue;
     if(p.kind==='tree'&&!p.fallen&&Math.abs(P.speed)>4){p.fallen=true;p.fallT=0;p.obj.rotation.y=P.h+(P.speed<0?Math.PI:0);SFX.crack();P.speed*=.85}
@@ -1181,6 +1190,6 @@ $('startBtn').onclick=startGame;$('againBtn').onclick=startGame;$('menuBtn').onc
 
 setupMenuScene();
 requestAnimationFrame(frame);
-window.__game={game,P,tornados:()=>tornados,startGame};
+window.__game={game,P,tornados:()=>tornados,props:()=>props,startGame};
 })();
 </script>
