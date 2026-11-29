@@ -21,14 +21,14 @@ The script is split into sections, each marked by a `// ================= NAME` 
 | TEXTURES / MATERIALS | Canvas textures, the `M(color)` material cache, shared geometries, and helpers `box`, `cyl`, `prism`, `mesh` |
 | GROUND | 1024px canvas texture for fields, roads and town. Tornado scars and rubble are drawn onto it (`scarAt`), and it re-uploads at most every 0.3s |
 | (after GROUND) | Storm sky dome shader, camera-following rain streaks (`updateRain`) |
-| TERRAIN | `bakeTerrain(farms)` builds a 257² heightmap (roads, town, HQ and farmyards are flat) and displaces the ground mesh. Call `hAt(x,z)` for the ground height anywhere |
+| TERRAIN | `bakeTerrain(farms, flats)` builds a 257² heightmap (roads, town, HQ, farmyards and `SPOTS` are flat) and displaces the ground mesh. Call `hAt(x,z)` for the ground height anywhere |
 | GRASS & CROPS | One instanced shader mesh that wraps around the camera. It reads color from the ground texture and height from the heightmap texture |
 | GLOW & GRAPHICS QUALITY | Bloom composer, `applyQuality('high'|'low')`, `renderFrame()` |
-| WORLD PROPS | Builders for barns, houses, silos, trees, hay, poles, cows, town buildings, water tower, HQ garage, fire station, and the blue refill rings. `buildWorld(seed)` lays out the county (seed 1337) |
+| WORLD PROPS | Builders for barns, houses, silos, trees, hay, poles, cows, town buildings, water tower, HQ garage, fire station, the blue refill rings, and simple stand-ins for the newer props. `PROP_MODELS` (the GLB table), `SPOTS` (school, church, gas station), `buildWorld(seed)` lays out the county (seed 1337) |
 | VEHICLES | The `VEH` stats table (dually, scout, ironclad), the `DIFF` table (rookie, pro), and `buildVehicle(key)`, which returns `{root, body, wheels, steer, tr, trWheels, hitch, L}` |
-| TORNADOES | Storm shaders (`STORM_VERT`/`STORM_FRAG`, with layer kinds 0 funnel, 1 wall cloud, 2 rain curtain, 3 cloud base), `makeTornado`, `updateTornadoVisual`, movement and targeting, capturing props, debris |
+| TORNADOES | Storm shaders (`STORM_VERT`/`STORM_FRAG`, with layer kinds 0 funnel, 1 wall cloud, 2 rain curtain, 3 cloud base), `makeTornado`, `updateTornadoVisual`, movement and targeting, capturing props, the gas station explosion (`explodeGas`, `updateFire`), debris, animals wandering (`updateCows`, used by cows, pigs and horses) |
 | PARTICLES | A 5000-spark pool with additive blending (fireworks, absorber spray), `burst`, rockets |
-| AUDIO | Web Audio synthesized sounds (wind, engine, pops, thunder, siren, moo). No audio files |
+| AUDIO | Web Audio synthesized sounds (wind, engine, pops, thunder, siren, moo, oink, neigh, boom). No audio files |
 | HUD | Toasts, minimap, compass arrow, the target panel |
 | PLAYER | Driving, wind push, damage, collisions, fireworks and absorber, refills, wrecks, the trailer hitch |
 | CAMERA | Chase camera. It stays above the ground and lifts over buildings (box-aware for square ones) |
@@ -43,6 +43,9 @@ The script is split into sections, each marked by a `// ================= NAME` 
 - **Wind:** the bend formula in `bendAt` is duplicated in `STORM_VERT`. Change both together, or debris and rockets drift away from the visible funnel.
 - **EF10 mega tornado** (requested by the owner's 6-year-old): from wave 4 each spawn has a 5% chance, +5% per wave (max 50%), at most one per wave, and wave 10 always has one. Built in `makeTornado` with `t.mega`: purple, sized like an EF7.5, power 90 (one dually tank). Wind, damage, lift and scan difficulty read `t.fx` (the EF capped at 6), not `t.ef`, so it stays beatable. Use `t.fx` for any new force or damage formula.
 - **Tough buildings:** a tornado can only destroy props whose `tough` value is no higher than its EF rating.
+- **Gas station:** when a tornado reaches it, `explodeGas` sets off a fireball, smoke and sparks, a boom and a camera shake, then puts the `gasWreck` model in the same group. The wreck burns for 30s and you can drive through it (it leaves `solids`). The fire effects draw after the tornado layers so they show inside the storm.
+- **Animals:** props with `animal:true` (cows, pigs, horses) wander around `home` within `roam` metres at `spd`. They fly safely in tornadoes and land on their feet. Pigs stay in a small fenced pen.
+- **Spinning parts:** `spinners` turn on y each frame, or on z when `userData.spinZ` is set. `swapProp` registers GLB nodes named `dish` (HQ radar) and `blades` (windmill).
 - **Debug hook:** `window.__game` exposes `{game, P, tornados(), props(), startGame}` for tests.
 
 ## Testing
@@ -65,15 +68,17 @@ Done:
 
 ## Next up
 
-1. **Meshy models.** Done: all three vehicles, the trailer (used behind every vehicle), barn, farmhouse, grain silo, Holstein cow, three storefronts (buff, dark and red brick) and the steel water tower are in `models/`. Every one falls back to its procedural model if it fails to load (e.g. from `file://`).
+1. **Meshy models.** All done. Every prop and vehicle in `models/` falls back to its procedural model if it fails to load (e.g. from `file://`). The owner keeps Meshy's full-size originals in `models/src/` (gitignored) and they are shrunk before committing.
    - **Vehicles:** `MODEL_FILES` and `GLB_FIT` sit just above `buildVehicle`. GLB_FIT sets facing, scale and `steerMax`, the front wheel turn limit (the ironclad's Meshy rig says ±25°). `rigGLB` re-parents the nodes named "wheel"/"tire" and "steer" into spin and steer groups in the truck frame.
-   - **Props:** the `PROP_MODELS` table is in WORLD PROPS. The procedural prop is always built first, so the seeded layout and `R()` sequence never change. `useModel` tags it, and `swapProp` puts the model in its group (now, or when the file loads) and resizes the collider (box `hx`/`hz`, or round `r`) and the camera height `h`. Storefronts fill the small town lots: which one goes where comes from a position hash, and each faces its street. The big 20×20 lots are still procedural.
+   - **Props:** the `PROP_MODELS` table is in WORLD PROPS. The procedural prop is always built first, so the seeded layout and `R()` sequence never change. **Anything new added to `buildWorld` must not call `R()`** (use fixed spots, as the farm extras and `SPOTS` do), or every tree, hay bale and cow moves. `useModel(obj,key,rot)` tags a prop (`userData.modelScale` sizes it, as trees do), and `swapProp` puts the model in its group (now, or when the file loads) and resizes the collider (box `hx`/`hz`, or round `r`) and the camera height `h`.
+   - **Where things go:** storefronts on the small town lots (by position hash, facing their street), the two office buildings on the big lots, school, church and gas station at `SPOTS` (flattened in `bakeTerrain` and kept clear of trees). Each farm also gets a windmill, tractor, parked pickup, a pig pen (8 fence sections, 2 pigs) and 2 horses at fixed local spots.
+   - **`like`:** a `PROP_MODELS` entry with `like:'gas'` (the wreck) is not re-centred or re-fitted. It reuses the intact model's scale and origin, as Meshy asked, so the pumps line up.
    - `prepModel` turns untextured materials into Lambert, since shiny PBR blooms to white with no env map.
-   - Keep each file under 15 MB. Downscale big textures with `sips` and repack (the dually went from 27 MB to 8 MB; the original `red-dually.glb` is gitignored).
-   - Every model's front is +z, except the cow, whose head is at +z when the game wants +x.
+   - Keep each file under 15 MB, and a few MB if it can be. Meshy textures are often 2048–4096px: move the original to `models/src/` and run `python3 tools/shrink-glb.py models/src/x.glb models/x.glb` (textures to 1024px, metal/roughness 512; use 512 for small props).
+   - Every model's front is +z, except the cow, pig, horse and parked pickup, which get `rotY: π/2` (animals walk along +x; the pickup's nose is at -x).
 2. **Two players.** Split-screen co-op with separate cameras, keyboard plus Gamepad API controls, and team-up bonuses. Possibly also a shared-truck mode where one player drives and the other runs the fireworks and absorber.
 3. **Multi-device mode**, hosted on the owner's home server (a Mac). Planned for after the models.
-4. **Nice to have:** better trees, cameras that avoid tornado clipping, a dust trail behind the truck.
+4. **Nice to have:** cameras that avoid tornado clipping, a dust trail behind the truck.
 
 ## Working agreements
 
