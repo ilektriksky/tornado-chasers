@@ -1,0 +1,74 @@
+# Storm Chaser: notes for Claude
+
+A 3D browser game the repo owner is building for their two young sons. You drive a storm chasing truck into tornadoes, scan them with fireworks, then knock them out with an absorber trailer. Loosely inspired by the idea of the movie *Twisters*, but original: don't use the film's characters, names, logos or story.
+
+Keep it fun and forgiving for a young child. **Rookie** mode, the default, is tuned for the youngest and has no game over. Don't make Rookie harder without asking.
+
+## How it's built
+
+- **One file:** `index.html` holds the HTML, CSS and all the JavaScript. There is no build step and no package.json. Open the file in a browser to play.
+- **three.js r128**, loaded from cdnjs, plus six r128 `examples/js` scripts from jsDelivr for bloom (`EffectComposer`, `RenderPass`, `ShaderPass`, `UnrealBloomPass`, `CopyShader`, `LuminosityHighPassShader`). Keep CDN URLs pinned to exact versions. These are global (UMD) scripts, not ES modules.
+- **Hosting:** GitHub Pages from `main`, root folder (`.nojekyll` is present). The same file is also published as a private claude.ai artifact. Artifact pages only allow scripts from cdnjs, jsDelivr, unpkg and a few other CDNs, and fonts from Google Fonts, so don't add other hosts.
+- **Fonts:** Bungee (display) and Nunito (body) from Google Fonts.
+
+### Map of `index.html`
+
+The script is split into sections, each marked by a `// ================= NAME` banner. Search for the banner.
+
+| Section | What it does |
+|---|---|
+| RENDERER / SCENE | Renderer, camera, lights, fog |
+| TEXTURES / MATERIALS | Canvas textures, the `M(color)` material cache, shared geometries, and helpers `box`, `cyl`, `prism`, `mesh` |
+| GROUND | 1024px canvas texture for fields, roads and town. Tornado scars and rubble are drawn onto it (`scarAt`), and it re-uploads at most every 0.3s |
+| (after GROUND) | Storm sky dome shader, camera-following rain streaks (`updateRain`) |
+| TERRAIN | `bakeTerrain(farms)` builds a 257² heightmap (roads, town, HQ and farmyards are flat) and displaces the ground mesh. Call `hAt(x,z)` for the ground height anywhere |
+| GRASS & CROPS | One instanced shader mesh that wraps around the camera. It reads color from the ground texture and height from the heightmap texture |
+| GLOW & GRAPHICS QUALITY | Bloom composer, `applyQuality('high'|'low')`, `renderFrame()` |
+| WORLD PROPS | Builders for barns, houses, silos, trees, hay, poles, cows, town buildings, water tower, HQ garage, fire station, and the blue refill rings. `buildWorld(seed)` lays out the county (seed 1337) |
+| VEHICLES | The `VEH` stats table (dually, scout, ironclad), the `DIFF` table (rookie, pro), and `buildVehicle(key)`, which returns `{root, body, wheels, steer, tr, trWheels, hitch, L}` |
+| TORNADOES | Storm shaders (`STORM_VERT`/`STORM_FRAG`, with layer kinds 0 funnel, 1 wall cloud, 2 rain curtain, 3 cloud base), `makeTornado`, `updateTornadoVisual`, movement and targeting, capturing props, debris |
+| PARTICLES | A 5000-spark pool with additive blending (fireworks, absorber spray), `burst`, rockets |
+| AUDIO | Web Audio synthesized sounds (wind, engine, pops, thunder, siren, moo). No audio files |
+| HUD | Toasts, minimap, compass arrow, the target panel |
+| PLAYER | Driving, wind push, damage, collisions, fireworks and absorber, refills, wrecks, the trailer hitch |
+| CAMERA | Chase camera. It stays above the ground and lifts over buildings |
+| WAVES | Wave lists and spawn pacing |
+| MAIN LOOP / FLOW / INPUT | `frame`, `startGame`, `toMenu`, keyboard, touch buttons, menu wiring |
+
+### Gameplay rules
+
+- **Coordinates:** the world spans x and z from -400 to 400, with y up. Roads run along x=0, x=150, z=0 and z=-150. The town is the block from x 75–225, z -225 to -75. HQ is at (-18, 22) and the fire station refill ring is at (89, -97.5).
+- **Truck heading:** forward is `(sin h, cos h)`. The vehicle models face +z.
+- **Stopping a tornado:** be inside its core (`coreR(t)`), fire fireworks until `t.scan` reaches 100, then hold the absorber to drain `t.power`. Absorbing shrinks the tornado.
+- **Wind:** the bend formula in `bendAt` is duplicated in `STORM_VERT`. Change both together, or debris and rockets drift away from the visible funnel.
+- **Tough buildings:** a tornado can only destroy props whose `tough` value is no higher than its EF rating.
+- **Debug hook:** `window.__game` exposes `{game, P, tornados(), startGame}` for tests.
+
+## Testing
+
+There's no test suite. Check changes in headless Chromium with Playwright:
+
+- Use SwiftShader for WebGL: `chromium.launch({args:['--use-gl=swiftshader','--enable-unsafe-swiftshader']})`.
+- With no network access, serve three.js from a local `npm i three@0.128.0` by routing `**/three.min.js` and `**/examples/js/**` to `node_modules/three/...`.
+- To test the core loop, start a game and wait for a tornado (`__game.tornados()[0].age > 5`). Move `__game.P` into it, press Space a few times, hold E, and check `game.kills`.
+- Before committing, syntax-check the inline script with `new Function(...)`.
+- Headless runs at a low frame rate, so time-based checks there are slower than in a real browser.
+
+## Status
+
+Done:
+- Core loop, three vehicles, Rookie and Pro modes, waves, minimap and compass, touch controls, synthesized sound
+- Menacing shader tornadoes: rope-to-wedge funnels, wall cloud, rain curtains, debris cloud, storm sky, lightning
+- Rolling hills, swaying grass and wheat, bloom, Fancy/Fast graphics setting
+
+## Next up
+
+1. **Meshy models.** The owner is generating GLBs into `models/`: `dually.glb`, `trailer.glb`, `scout.glb`, `ironclad.glb`, `barn.glb`, `farmhouse.glb`, `silo.glb`, `store1.glb`, `store2.glb`, `watertower.glb`, `cow.glb`. The vehicles have **separate wheel nodes with spin pivots, and steering pivots on the front wheels**. Load them with r128 `GLTFLoader` (jsDelivr `three@0.128.0/examples/js/loaders/GLTFLoader.js`). Find the wheel and steer nodes by name ("wheel", "tire", "steer"; ask if the names are unclear). Fix scale and facing in code, and fall back to the procedural models if a load fails. Keep each file under 15 MB, the per-file limit for artifacts.
+2. **Two players.** Split-screen co-op with separate cameras, keyboard plus Gamepad API controls, and team-up bonuses. Possibly also a shared-truck mode where one player drives and the other runs the fireworks and absorber.
+3. **Multi-device mode**, hosted on the owner's home server (a Mac). Planned for after the models.
+4. **Nice to have:** better trees, cameras that avoid tornado clipping, a dust trail behind the truck.
+
+## Working agreements
+
+- Commit messages explain what changed and why. Push to `main` (the owner asked for this; the repo exists only for this game).
+- After a change, tell the owner what to try in the game, and keep it plain. The players are kids.
