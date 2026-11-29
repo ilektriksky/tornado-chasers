@@ -6,7 +6,7 @@ Keep it fun and forgiving for a young child. **Rookie** mode, the default, is tu
 
 ## How it's built
 
-- **One file:** `index.html` holds the HTML, CSS and all the JavaScript. There is no build step and no package.json. Open the file in a browser to play.
+- **One file:** `index.html` holds the HTML, CSS and all the JavaScript. There is no build step and no package.json. Serve the folder over http to play (e.g. `python3 -m http.server`). Opened from `file://` the GLB models can't load, so the game falls back to the procedural models.
 - **three.js r128**, loaded from cdnjs, plus six r128 `examples/js` scripts from jsDelivr for bloom (`EffectComposer`, `RenderPass`, `ShaderPass`, `UnrealBloomPass`, `CopyShader`, `LuminosityHighPassShader`). Keep CDN URLs pinned to exact versions. These are global (UMD) scripts, not ES modules.
 - **Hosting:** GitHub Pages from `main`, root folder (`.nojekyll` is present). The same file is also published as a private claude.ai artifact. Artifact pages only allow scripts from cdnjs, jsDelivr, unpkg and a few other CDNs, and fonts from Google Fonts, so don't add other hosts.
 - **Fonts:** Bungee (display) and Nunito (body) from Google Fonts.
@@ -48,6 +48,7 @@ The script is split into sections, each marked by a `// ================= NAME` 
 
 There's no test suite. Check changes in headless Chromium with Playwright:
 
+- The GLBs load over http, so run a local server (`python3 -m http.server 8765` in the repo) and point Playwright at it.
 - Use SwiftShader for WebGL: `chromium.launch({args:['--use-gl=swiftshader','--enable-unsafe-swiftshader']})`.
 - With no network access, serve three.js from a local `npm i three@0.128.0` by routing `**/three.min.js` and `**/examples/js/**` to `node_modules/three/...`.
 - To test the core loop, start a game and wait for a tornado (`__game.tornados()[0].age > 5`). Move `__game.P` into it, press Space a few times, hold E, and check `game.kills`.
@@ -57,13 +58,13 @@ There's no test suite. Check changes in headless Chromium with Playwright:
 ## Status
 
 Done:
-- Core loop, three vehicles, Rookie and Pro modes, waves, minimap and compass, touch controls, synthesized sound
+- Core loop, three vehicles, Rookie and Pro modes, waves, minimap and compass, touch controls (left-thumb floating joystick: sideways steers, up is gas, down is brake/reverse; the right side holds only FIREWORKS and ABSORB), synthesized sound
 - Menacing shader tornadoes: rope-to-wedge funnels, wall cloud, rain curtains, debris cloud, storm sky, lightning
 - Rolling hills, swaying grass and wheat, bloom, Fancy/Fast graphics setting
 
 ## Next up
 
-1. **Meshy models.** The owner is generating GLBs into `models/`: `dually.glb`, `trailer.glb`, `scout.glb`, `ironclad.glb`, `barn.glb`, `farmhouse.glb`, `silo.glb`, `store1.glb`, `store2.glb`, `watertower.glb`, `cow.glb`. The vehicles have **separate wheel nodes with spin pivots, and steering pivots on the front wheels**. Load them with r128 `GLTFLoader` (jsDelivr `three@0.128.0/examples/js/loaders/GLTFLoader.js`). Find the wheel and steer nodes by name ("wheel", "tire", "steer"; ask if the names are unclear). Fix scale and facing in code, and fall back to the procedural models if a load fails. Keep each file under 15 MB, the per-file limit for artifacts.
+1. **Meshy models.** Done: `dually.glb` and `trailer.glb` (the trailer is used behind every vehicle). The loader is just above `buildVehicle`: add the file to `MODEL_FILES` and its facing and scale to `GLB_FIT`. `rigGLB` re-parents wheel and steer nodes into spin and steer groups in the truck frame, and `prepModel` turns untextured materials into Lambert, since shiny PBR blooms to white with no env map. Downscale big textures before committing: the dually's 4K JPEGs were resized with `sips` and repacked, taking it from 27 MB to 8 MB, and the original `red-dually.glb` is gitignored. Still to come into `models/`: `scout.glb`, `ironclad.glb`, `barn.glb`, `farmhouse.glb`, `silo.glb`, `store1.glb`, `store2.glb`, `watertower.glb`, `cow.glb`. The vehicles have **separate wheel nodes with spin pivots, and steering pivots on the front wheels**. Load them with r128 `GLTFLoader` (jsDelivr `three@0.128.0/examples/js/loaders/GLTFLoader.js`). Find the wheel and steer nodes by name ("wheel", "tire", "steer"; ask if the names are unclear). Fix scale and facing in code, and fall back to the procedural models if a load fails. Keep each file under 15 MB, the per-file limit for artifacts.
 2. **Two players.** Split-screen co-op with separate cameras, keyboard plus Gamepad API controls, and team-up bonuses. Possibly also a shared-truck mode where one player drives and the other runs the fireworks and absorber.
 3. **Multi-device mode**, hosted on the owner's home server (a Mac). Planned for after the models.
 4. **Nice to have:** better trees, cameras that avoid tornado clipping, a dust trail behind the truck.

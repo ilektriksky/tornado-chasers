@@ -1,3 +1,4 @@
+<meta charset="utf-8">
 <title>Storm Chaser</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bungee&family=Nunito:wght@700;800;900&display=swap">
@@ -47,12 +48,17 @@ html,body{height:100%;margin:0;overflow:hidden;background:var(--sky);color:var(-
 .tb.down{background:rgba(255,180,31,.55);border-color:var(--siren)}
 .tb.big{width:88px;height:88px;font-size:30px}
 .tb.act{width:96px;height:96px}
-#tLeft{left:calc(16px + env(safe-area-inset-left,0px));bottom:calc(24px + env(safe-area-inset-bottom,0px))}
-#tRight{left:calc(116px + env(safe-area-inset-left,0px));bottom:calc(24px + env(safe-area-inset-bottom,0px))}
-#tGas{right:calc(16px + env(safe-area-inset-right,0px));bottom:calc(120px + env(safe-area-inset-bottom,0px))}
-#tBrake{right:calc(16px + env(safe-area-inset-right,0px));bottom:calc(24px + env(safe-area-inset-bottom,0px))}
-#tFire{right:calc(116px + env(safe-area-inset-right,0px));bottom:calc(150px + env(safe-area-inset-bottom,0px));border-color:#ff7aa0}
-#tAbsorb{right:calc(116px + env(safe-area-inset-right,0px));bottom:calc(40px + env(safe-area-inset-bottom,0px));border-color:var(--absorb)}
+/* left thumb joystick: touch anywhere in the zone, the stick appears under the thumb */
+#tStick{position:absolute;left:0;bottom:0;width:45vw;height:65vh;pointer-events:auto;touch-action:none}
+#stickBase{position:absolute;width:140px;height:140px;margin:-70px 0 0 -70px;border-radius:50%;background:rgba(16,20,26,.45);border:3px solid rgba(255,255,255,.3);
+  left:calc(96px + env(safe-area-inset-left,0px));top:calc(100% - 100px - env(safe-area-inset-bottom,0px));transition:opacity .2s;opacity:.75}
+#stickBase.on{opacity:1;transition:none}
+#stickKnob{position:absolute;left:50%;top:50%;width:64px;height:64px;margin:-32px 0 0 -32px;border-radius:50%;background:rgba(255,255,255,.35);border:3px solid rgba(255,255,255,.7)}
+#stickBase.on #stickKnob{background:rgba(255,180,31,.7);border-color:var(--siren)}
+/* right side is only the two action buttons, big and in the corner, so small thumbs can't miss */
+.tb.act{width:124px;height:124px;font-size:18px}
+#tFire{right:calc(150px + env(safe-area-inset-right,0px));bottom:calc(28px + env(safe-area-inset-bottom,0px));border-color:#ff7aa0}
+#tAbsorb{right:calc(18px + env(safe-area-inset-right,0px));bottom:calc(120px + env(safe-area-inset-bottom,0px));border-color:var(--absorb)}
 body.touch #keys{display:none}
 body.touch #bl{bottom:calc(14px + env(safe-area-inset-bottom,0px));width:min(300px,38vw);grid-template-columns:1fr}
 body.touch #bl .lbl{font-size:10px}
@@ -130,10 +136,7 @@ h2{font-family:var(--display);font-weight:400;font-size:17px;margin:18px 0 8px;l
 </div>
 
 <div id="touch" class="hidden">
-  <div class="tb big" id="tLeft" data-k="left">◀</div>
-  <div class="tb big" id="tRight" data-k="right">▶</div>
-  <div class="tb big" id="tGas" data-k="gas">▲</div>
-  <div class="tb big" id="tBrake" data-k="brake">▼</div>
+  <div id="tStick"><div id="stickBase"><div id="stickKnob"></div></div></div>
   <div class="tb act" id="tFire" data-k="fire">FIRE<br>WORKS</div>
   <div class="tb act" id="tAbsorb" data-k="absorb">ABSORB</div>
 </div>
@@ -194,6 +197,7 @@ h2{font-family:var(--display);font-weight:400;font-size:17px;margin:18px 0 8px;l
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/RenderPass.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/ShaderPass.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/UnrealBloomPass.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
 
 <script>
 (()=>{
@@ -484,6 +488,44 @@ const DIFF={
   pro:{dmg:1,scan:1,drain:24,tSpeed:1,maxActive:3,gameOver:true,fwRegen:5},
 };
 let truck=null;
+// ---- GLB models from models/. Until one loads (or if it fails, e.g. opened from file://) the procedural model is used.
+const MODEL_FILES={dually:'models/dually.glb',trailer:'models/trailer.glb'};
+// rotY turns the model to face +z, scale fits it to game units (about metres)
+const GLB_FIT={dually:{rotY:Math.PI/2,scale:3.7},trailer:{rotY:0,scale:.95}};
+const MODELS={};
+function prepModel(m){
+  // the scene renders without sRGB output, so bring glTF linear colours and sRGB textures into the same space as the rest
+  // plain-coloured parts become matte Lambert like the rest of the world (shiny ones bloom out to white); textured parts keep PBR, toned down
+  const conv=new Map();
+  const fix=mt=>{if(conv.has(mt))return conv.get(mt);let out;
+    if(mt.map){mt.map.encoding=THREE.LinearEncoding;mt.map.anisotropy=4;mt.color.convertLinearToSRGB();
+      mt.metalnessMap=null;mt.metalness=0;mt.roughness=Math.max(mt.roughness,.7);mt.envMapIntensity=0;mt.needsUpdate=true;out=mt}
+    else{out=new THREE.MeshLambertMaterial({color:mt.color.clone().convertLinearToSRGB(),side:mt.side,transparent:mt.transparent,opacity:mt.opacity})}
+    conv.set(mt,out);return out};
+  m.traverse(o=>{if(!o.isMesh)return;o.castShadow=true;o.receiveShadow=true;o.material=Array.isArray(o.material)?o.material.map(fix):fix(o.material)});
+}
+// Clone a loaded model and rig it: wheels get a spin group (rotation.x = roll), steering pivots a steer group (rotation.y)
+function rigGLB(src,fit){
+  const root=new THREE.Group(),m=src.clone(true);m.rotation.y=fit.rotY;m.scale.setScalar(fit.scale);root.add(m);
+  m.updateMatrixWorld(true);const bb0=new THREE.Box3().setFromObject(m);m.position.y=-bb0.min.y;m.updateMatrixWorld(true);
+  const bb=new THREE.Box3().setFromObject(m);
+  const steerNodes=[],wheelNodes=[];
+  (function walk(o,st){for(const c of o.children){
+    if(/steer/i.test(c.name)){steerNodes.push(c);walk(c,c)}
+    else if(/wheel|tire|tyre/i.test(c.name))wheelNodes.push([c,st]);
+    else walk(c,st)}})(m,null);
+  const wheels=[],steer=[],steerG=new Map(),v=new THREE.Vector3();
+  for(const s of steerNodes){const g=new THREE.Group();s.getWorldPosition(g.position);root.add(g);steerG.set(s,g);steer.push(g)}
+  root.updateMatrixWorld(true);
+  for(const [w,st] of wheelNodes){const par=st?steerG.get(st):root,spin=new THREE.Group();
+    w.getWorldPosition(v);par.worldToLocal(spin.position.copy(v));par.add(spin);spin.updateMatrixWorld(true);spin.attach(w);wheels.push(spin)}
+  return {root,wheels,steer,bb};
+}
+function onModelLoaded(){ // swap the new model in if a game is already running
+  if(truck&&game.state!=='menu'){scene.remove(truck.root,truck.tr);truck=buildVehicle(game.veh);scene.add(truck.root,truck.tr)}
+}
+if(THREE.GLTFLoader){const ld=new THREE.GLTFLoader();
+  for(const [k,url] of Object.entries(MODEL_FILES))ld.load(url,g=>{prepModel(g.scene);MODELS[k]=g.scene;onModelLoaded()},undefined,e=>console.warn('Model failed to load, using the built-in one:',url,e))}
 function buildVehicle(key){
   const v=VEH[key];const root=new THREE.Group();root.rotation.order='YXZ';const body=new THREE.Group();root.add(body);
   const paint=M(v.color),dark=M(0x1d1f22),glass=M(0x26323d),chrome=M(0xb9bfc4),stripe=M(v.stripe),amber=EM(0xffb41f),head=EM(0xfff6c8),red=EM(0xff3030);
@@ -491,7 +533,8 @@ function buildVehicle(key){
   const wheels=[],steer=[];
   function wheel(x,z,r,w,isSteer){const piv=new THREE.Group();piv.position.set(x,r,z);root.add(piv);const t=mesh(WG,0x161616,w,r,r,0,0,0,piv);mesh(WG,0xaab0b6,1.04,.5,.5,0,0,0,t,false);mesh(BOX,0x161616,1.06,.25,1.3,0,0,0,t,false);wheels.push(t);if(isSteer)steer.push(piv)}
   let hitch=-3.4, tankScale=1;
-  if(key==='dually'){
+  if(MODELS[key]){const r=rigGLB(MODELS[key],GLB_FIT[key]);body.add(r.root);wheels.push(...r.wheels);steer.push(...r.steer);hitch=r.bb.min.z+.15;tankScale=key==='ironclad'?1.12:key==='scout'?.8:1}
+  else if(key==='dually'){
     box(2.1,.45,6.2,dark,0,.95,0,body);box(2.25,1.0,1.7,paint,0,1.6,2.15,body);box(2.3,1.55,2.1,paint,0,2.05,.45,body);
     box(2.12,.85,.08,glass,0,2.3,1.52,body);box(2.36,.7,1.5,glass,0,2.35,.45,body);box(2.95,.95,2.7,paint,0,1.5,-1.8,body);
     box(2.99,.2,2.74,stripe,0,1.3,-1.8,body);box(2.33,.2,3.8,stripe,0,1.65,1.2,body);box(2.4,.3,.3,chrome,0,1.1,3.05,body);
@@ -513,6 +556,7 @@ function buildVehicle(key){
     for(const x of [-1.2,1.2])for(const z of [2.6,-2.8])mesh(CYL,0x2a2a2a,.18,1.2,.18,x,.9,z,body);
     for(const x of [-1.25,1.25]){wheel(x,2,.78,.55,true);wheel(x,-2,.78,.55)}hitch=-3.5;tankScale=1.12;
   }
+  if(MODELS.trailer){const r=rigGLB(MODELS.trailer,GLB_FIT.trailer);return {root,body,wheels,steer,tr:r.root,trWheels:r.wheels,hitch,L:r.bb.max.z-.15,sprayY:r.bb.max.y+.3}}
   // trailer with absorber tank
   const tr=new THREE.Group();const L=4.4;
   box(.25,.2,L-1.2,dark,0,.95,(L-1.2)/2+.6,tr);box(2.4,.3,4.4,dark,0,1.05,-.5,tr);
@@ -520,7 +564,7 @@ function buildVehicle(key){
   for(const z of [-1.7,.7]){const b=mesh(CYL,0x2c8fd6,.98*tankScale,.25,.98*tankScale,0,2.1+(tankScale-1),z,tr);b.rotation.x=Math.PI/2}
   mesh(CYL,0x2c8fd6,.25,.7,.25,0,3.2+(tankScale-1)*2,-.5,tr);box(.4,.2,.06,red,-1,1.2,-2.72,tr);box(.4,.2,.06,red,1,1.2,-2.72,tr);
   const trWheels=[];for(const x of [-1.3,1.3]){const t=mesh(WG,0x161616,.4,.55,.55,x,.55,-.3,tr);mesh(WG,0xaab0b6,1.04,.5,.5,0,0,0,t,false);trWheels.push(t)}
-  return {root,body,wheels,steer,tr,trWheels,hitch,L};
+  return {root,body,wheels,steer,tr,trWheels,hitch,L,sprayY:3.2+(tankScale-1)*2};
 }
 
 // ================= GAME STATE =================
@@ -915,8 +959,10 @@ function updatePlayer(dt){
     if(w.t>3.2){P.wreck=null;P.hp=100;placeTruckAtHQ();toast('Back at HQ.\nGo get ’em!',2,2)}
     updateTrailer();return [near,nd];
   }
-  const thr=(k('KeyW')||k('ArrowUp')||T.gas?1:0)-(k('KeyS')||k('ArrowDown')||T.brake?1:0);
-  const st=(k('KeyA')||k('ArrowLeft')||T.left?1:0)-(k('KeyD')||k('ArrowRight')||T.right?1:0);
+  let thr=(k('KeyW')||k('ArrowUp')||T.gas?1:0)-(k('KeyS')||k('ArrowDown')||T.brake?1:0);
+  let st=(k('KeyA')||k('ArrowLeft')||T.left?1:0)-(k('KeyD')||k('ArrowRight')||T.right?1:0);
+  if(T.stick){const jx=T.jx,jy=T.jy; // joystick: sideways steers (proportional), up drives, down brakes/reverses
+    if(Math.abs(jx)>.12)st=clamp(-(jx-Math.sign(jx)*.12)/.6,-1,1);if(!thr&&Math.abs(jy)>.3)thr=jy<0?1:-1}
   const road=onRoad(P.x,P.z),maxS=road?v.max:v.max*.82;
   if(thr>0)P.speed+=(P.speed<0?v.acc*2.4:v.acc)*dt;else if(thr<0)P.speed-=(P.speed>0?v.acc*2.4:v.acc*.7)*dt;else P.speed-=Math.sign(P.speed)*Math.min(Math.abs(P.speed),9*dt);
   if(P.speed>maxS)P.speed=Math.max(maxS,P.speed-25*dt);P.speed=Math.max(P.speed,-v.max*.35);
@@ -955,7 +1001,7 @@ function updatePlayer(dt){
     else if(near.scan<100){P.hint='Scan it first! Fireworks!';P.hintT=.3}
     else if(P.tank<=0){P.hint='Absorber empty! Refill at a blue ring.';P.hintT=.3}
     else{P.absorbing=true;const amt=Math.min(P.tank,D.drain*dt);P.tank-=amt;near.power-=amt;near.tint=Math.min(1,near.tint+dt*2);
-      for(let i=0;i<7;i++){const a=Math.random()*6.283;spark(P.tx+rand(-.5,.5),hAt(P.tx,P.tz)+3.2,P.tz+rand(-.5,.5),Math.cos(a)*rand(1,5)+(near.x-P.tx)*.3,rand(16,30),Math.sin(a)*rand(1,5)+(near.z-P.tz)*.3,rand(1.2,1.8),.45,.7,1,2)}
+      for(let i=0;i<7;i++){const a=Math.random()*6.283;spark(P.tx+rand(-.5,.5),hAt(P.tx,P.tz)+truck.sprayY,P.tz+rand(-.5,.5),Math.cos(a)*rand(1,5)+(near.x-P.tx)*.3,rand(16,30),Math.sin(a)*rand(1,5)+(near.z-P.tz)*.3,rand(1.2,1.8),.45,.7,1,2)}
       if(near.power<=0)killTornado(near)}
   }
   // refill zones
@@ -1103,6 +1149,17 @@ if(isTouch)document.body.classList.add('touch');
 document.querySelectorAll('[data-k]').forEach(b=>{const key=b.dataset.k;
   const on=e=>{e.preventDefault();T[key]=true;b.classList.add('down');initAudio()};const off=()=>{T[key]=false;b.classList.remove('down')};
   b.addEventListener('pointerdown',on);b.addEventListener('pointerup',off);b.addEventListener('pointercancel',off);b.addEventListener('pointerleave',off)});
+{ // left thumb joystick
+  const zone=$('tStick'),base=$('stickBase'),knob=$('stickKnob'),R=56;let id=null,cx=0,cy=0;
+  const move=e=>{let dx=e.clientX-cx,dy=e.clientY-cy;const d=Math.hypot(dx,dy);if(d>R){dx*=R/d;dy*=R/d}
+    knob.style.transform=`translate(${dx}px,${dy}px)`;T.jx=dx/R;T.jy=dy/R};
+  const end=e=>{if(e.pointerId!==id)return;id=null;T.stick=false;T.jx=T.jy=0;base.classList.remove('on');base.style.left=base.style.top='';knob.style.transform=''};
+  zone.addEventListener('pointerdown',e=>{if(id!==null)return;e.preventDefault();initAudio();id=e.pointerId;zone.setPointerCapture(id);
+    const r=zone.getBoundingClientRect();cx=clamp(e.clientX,r.left+75,r.right-75);cy=clamp(e.clientY,r.top+75,r.bottom-75);
+    base.style.left=(cx-r.left)+'px';base.style.top=(cy-r.top)+'px';base.classList.add('on');T.stick=true;move(e)});
+  zone.addEventListener('pointermove',e=>{if(e.pointerId===id)move(e)});
+  zone.addEventListener('pointerup',end);zone.addEventListener('pointercancel',end);
+}
 const vehEl=$('vehicles');
 for(const key of Object.keys(VEH)){const v=VEH[key];const b=document.createElement('button');b.type='button';b.className='veh'+(key===game.veh?' sel':'');b.dataset.v=key;
   const labels=['SPEED','ARMOR','GRIP','TANK'];
