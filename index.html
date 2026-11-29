@@ -656,10 +656,14 @@ function stormMat(kind,o){
     uDens:{value:o.dens??1},uFlash:{value:0},uLight:{value:SUN_DIR},uColLow:{value:new THREE.Color(o.low||0x4a4038)},uColHigh:{value:new THREE.Color(o.high||0x6c7178)}}]),
     vertexShader:STORM_VERT,fragmentShader:STORM_FRAG,transparent:true,depthWrite:false,side:THREE.DoubleSide,fog:true});
 }
+// EF10 "mega" tornado (a kid-requested special): sized like an EF7.5, purple, but its wind, damage and scan
+// difficulty use fx=6 and its power fits one dually tank, so it stays beatable. It can wreck anything (tough<=ef).
 function makeTornado(ef,x,z){
-  const t={ef,x,z,r:5.5+ef*3.1,H:85+ef*12,seed:Math.random()*50,heading:Math.random()*6.28,speed:(4.5+ef*.8),
-    age:0,grow:0,scale:1,maxPower:20+ef*15,scan:0,scanDone:false,dying:false,dieT:0,target:null,targetT:0,scarAcc:0,tint:0,
-    base:.2+ef*.075};
+  const mega=ef>=10,vis=mega?7.5:ef;
+  const t={ef,mega,fx:Math.min(ef,6),x,z,r:5.5+vis*3.1,H:85+vis*12,seed:Math.random()*50,heading:Math.random()*6.28,speed:(4.5+vis*.8),
+    age:0,grow:0,scale:1,maxPower:mega?90:20+ef*15,scan:0,scanDone:false,dying:false,dieT:0,target:null,targetT:0,scarAcc:0,tint:0,
+    base:.2+vis*.075};
+  ef=vis; // the rest of this function only uses ef for looks
   t.power=t.maxPower;
   // dust / debris cloud and outer wisps (soft sprites)
   const n=t.n=520+ef*170;
@@ -682,8 +686,8 @@ function makeTornado(ef,x,z){
   // shader layers
   const s=t.seed;
   t.layers=[
-    {m:new THREE.Mesh(STORM_GEO,stormMat(0,{seed:s,base:t.base,dens:1.0,spin:2.6,low:0x40362d,high:0x5d636b})),kind:'core',rs:.82},
-    {m:new THREE.Mesh(STORM_GEO,stormMat(0,{seed:s+7,base:t.base,dens:.55,spin:2.0,low:0x5a4c3e,high:0x7d838a,wob:1.6})),kind:'core',rs:1.12},
+    {m:new THREE.Mesh(STORM_GEO,stormMat(0,{seed:s,base:t.base,dens:1.0,spin:2.6,low:t.mega?0x3a1f4a:0x40362d,high:t.mega?0x6a4a8c:0x5d636b})),kind:'core',rs:.82},
+    {m:new THREE.Mesh(STORM_GEO,stormMat(0,{seed:s+7,base:t.base,dens:.55,spin:2.0,low:t.mega?0x52305e:0x5a4c3e,high:t.mega?0x8a6aa8:0x7d838a,wob:1.6})),kind:'core',rs:1.12},
     {m:new THREE.Mesh(STORM_GEO,stormMat(1,{seed:s+3,dens:.95,spin:.35,high:0x3e444c})),kind:'wall'},
     {m:new THREE.Mesh(STORM_GEO,stormMat(3,{seed:s+5,dens:.95,spin:.12,high:0x343a41,wob:.4})),kind:'base'},
     {m:new THREE.Mesh(RAIN_GEO,stormMat(2,{seed:s+9,dens:.8,high:0x7a838c,wob:.2})),kind:'rain'},
@@ -731,13 +735,13 @@ function spawnTornado(ef,menu=false){
     if(Math.abs(x)<340&&Math.abs(z)<340&&Math.hypot(x-HQ.x,z-HQ.z)>70)break}
   x=clamp(x,-340,340);z=clamp(z,-340,340);
   const t=makeTornado(ef,x,z);
-  if(!menu){toast(`⚠ EF${ef} TORNADO TOUCHING DOWN!`,2.6,2);SFX.siren()}
+  if(!menu){if(t.mega){toast('⚠⚠ EF10 MEGA TORNADO!!! ⚠⚠\nThe biggest storm ever!',3.5,3);SFX.siren();setTimeout(()=>SFX.siren(),1300)}else{toast(`⚠ EF${ef} TORNADO TOUCHING DOWN!`,2.6,2);SFX.siren()}}
   return t;
 }
 function killTornado(t){
   if(t.dying)return;t.dying=true;t.dieT=0;game.kills++;const pts=t.ef*100;game.score+=pts;
-  toast(`EF${t.ef} TORNADO STOPPED!\n+${pts}`,3,3);SFX.win();
-  for(let i=0;i<6;i++)setTimeout(()=>{if(game.state==='play')burst(t.x+rand(-25,25),rand(30,60),t.z+rand(-25,25),Math.random())},i*280);
+  toast(t.mega?`YOU STOPPED THE EF10!!!\nMEGA HERO! +${pts}`:`EF${t.ef} TORNADO STOPPED!\n+${pts}`,t.mega?4:3,3);SFX.win();
+  for(let i=0;i<(t.mega?20:6);i++)setTimeout(()=>{if(game.state==='play')burst(t.x+rand(-25,25),rand(30,60),t.z+rand(-25,25),Math.random())},i*280);
 }
 function updateTornados(dt,live){
   const D=DIFF[game.diff];
@@ -854,7 +858,7 @@ function launchFirework(near,nd){
   const r={m,x,y:y0,z,t:inside?near:null,ang:inside?Math.atan2(z-near.z,x-near.x):0,rad:inside?Math.hypot(x-near.x,z-near.z):0,vx:fx*4+rand(-2,2),vz:fz*4+rand(-2,2),vy:34,life:0,max:inside?.85:1.15,hue}; // inside: burst ~18m up so it's in the chase camera's view
   rockets.push(r);SFX.whistle();
   if(inside){
-    near.scan=Math.min(100,near.scan+100/(1+near.ef*.75)*DIFF[game.diff].scan);
+    near.scan=Math.min(100,near.scan+100/(1+near.fx*.75)*DIFF[game.diff].scan);
     if(near.scan>=100&&!near.scanDone){near.scanDone=true;setTimeout(()=>{if(!near.dying)toast('SCAN COMPLETE!\nHOLD THE ABSORBER!',2.6,2)},900)}
   }else if(near&&nd<coreR(near)*4){toast('TOO FAR!\nGet INSIDE the tornado',1.6,1)}
 }
@@ -976,9 +980,9 @@ function updatePlayer(dt){
   let wind=0,inCore=null;
   for(const t of tornados){
     if(t.dying||t.grow<.9)continue;const dx=P.x-t.x,dz=P.z-t.z,d=Math.max(.6,Math.hypot(dx,dz)),Rc=coreR(t),reach=Rc*3.5;
-    if(d<reach){const kk=1-d/reach,f=t.ef*12*kk*kk/v.weight;const tx=-dz/d,tz=dx/d,ix=-dx/d,iz=-dz/d;
+    if(d<reach){const kk=1-d/reach,f=t.fx*12*kk*kk/v.weight;const tx=-dz/d,tz=dx/d,ix=-dx/d,iz=-dz/d;
       P.px+=(tx*f+ix*f*.35)*dt;P.pz+=(tz*f+iz*f*.35)*dt;wind=Math.max(wind,kk);
-      if(d<Rc){inCore=t;wind=1;P.px+=(Math.random()-.5)*t.ef*40*dt/v.weight;P.pz+=(Math.random()-.5)*t.ef*40*dt/v.weight;P.hp-=t.ef*3/v.armor*D.dmg*dt}}
+      if(d<Rc){inCore=t;wind=1;P.px+=(Math.random()-.5)*t.fx*40*dt/v.weight;P.pz+=(Math.random()-.5)*t.fx*40*dt/v.weight;P.hp-=t.fx*3/v.armor*D.dmg*dt}}
   }
   P.px*=Math.exp(-1.8*dt);P.pz*=Math.exp(-1.8*dt);
   const fx=Math.sin(P.h),fz=Math.cos(P.h);
@@ -1015,11 +1019,11 @@ function updatePlayer(dt){
   if(wind<.05){P.hp=Math.min(100,P.hp+(game.diff==='rookie'?5:2)*dt);P.tank=Math.min(v.tank,P.tank+(game.diff==='rookie'?3:1)*dt)}
   if(P.hp<=0){P.hp=0;P.wreck={t:0,y:0,vy:24,sx:rand(-5,5),sz:rand(-6,6)};toast('TRUCK WRECKED!\nTowing you back to HQ…',3,3);SFX.wreck();P.speed=0;P.px=P.pz=0}
   // model
-  const lift=inCore?Math.max(0,inCore.ef*.45-v.weight)*1.2:0;
+  const lift=inCore?Math.max(0,inCore.fx*.45-v.weight)*1.2:0;
   const gyT=hAt(P.x,P.z);truck.root.position.set(P.x,gyT+lift*(.6+.4*Math.sin(game.time*7)),P.z);
   {const fx2=Math.sin(P.h),fz2=Math.cos(P.h),hf=hAt(P.x+fx2*2.4,P.z+fz2*2.4),hb=hAt(P.x-fx2*2.4,P.z-fz2*2.4),hl=hAt(P.x+fz2*1.2,P.z-fx2*1.2),hr=hAt(P.x-fz2*1.2,P.z+fx2*1.2);
    P.slopeP=lerp(P.slopeP||0,-Math.atan2(hf-hb,4.8),1-Math.exp(-10*dt));P.slopeR=lerp(P.slopeR||0,Math.atan2(hl-hr,2.4),1-Math.exp(-10*dt));}
-  const roll=-P.steerVis*P.speed*.004+(inCore?Math.sin(game.time*17)*.04*inCore.ef/v.weight:0);
+  const roll=-P.steerVis*P.speed*.004+(inCore?Math.sin(game.time*17)*.04*inCore.fx/v.weight:0);
   truck.root.rotation.set(P.slopeP-thr*.02*Math.sign(P.speed||1)+(road?0:Math.sin(game.time*22)*.008*Math.min(1,Math.abs(P.speed)/20)),P.h,roll+P.slopeR);
   for(const w of truck.wheels)w.rotation.x+=P.speed*dt/.6;for(const s of truck.steer)s.rotation.y=P.steerVis*.45;
   updateTrailer();
@@ -1044,7 +1048,7 @@ function updateCamera(dt,near,nd){
   camPos.lerp(tgt,1-Math.exp(-4.5*dt));
   let minY=hAt(camPos.x,camPos.z)+2.5;for(const p of solids){if(!p.alive)continue;const dd=Math.hypot(camPos.x-p.x,camPos.z-p.z);if(dd<p.r+2.5)minY=Math.max(minY,hAt(p.x,p.z)+p.h+3)}
   if(camPos.y<minY)camPos.y=lerp(camPos.y,minY,1-Math.exp(-10*dt));
-  const shake=(P.inCore?P.inCore.ef*.12:0)+(P.wind||0)*.08;
+  const shake=(P.inCore?P.inCore.fx*.12:0)+(P.wind||0)*.08;
   camera.position.set(camPos.x+rand(-shake,shake),camPos.y+rand(-shake,shake),camPos.z+rand(-shake,shake));
   lookAt.lerp(new THREE.Vector3(P.x+fx*9,truck.root.position.y+2.5+close*10,P.z+fz*9),1-Math.exp(-6*dt));
   camera.lookAt(lookAt);
@@ -1056,7 +1060,9 @@ function waveList(w){
   if(w<=fixed.length)return fixed[w-1].slice();
   const n=Math.min(2+Math.floor(w/4),5),out=[];for(let i=0;i<n;i++)out.push(2+Math.floor(Math.random()*4));return out;
 }
-function startWave(){game.wave++;game.queue=waveList(game.wave);if(game.diff==='rookie'&&game.wave<=3)game.queue=game.queue.map(e=>Math.min(e,2));game.spawnT=2.5;toast(`WAVE ${game.wave}`,2.2,2)}
+function startWave(){game.wave++;game.queue=waveList(game.wave);if(game.diff==='rookie'&&game.wave<=3)game.queue=game.queue.map(e=>Math.min(e,2));
+  if(game.wave>=4){const p=Math.min(.5,.05*(game.wave-3));let i=game.queue.findIndex(()=>Math.random()<p);
+    if(i<0&&game.wave===10)i=game.queue.length-1;if(i>=0)game.queue[i]=10}game.spawnT=2.5;toast(`WAVE ${game.wave}`,2.2,2)}
 function updateWaves(dt){
   const D=DIFF[game.diff];const active=tornados.filter(t=>!t.dying).length;
   if(game.between>0){game.between-=dt;if(game.between<=0)startWave();return}
@@ -1081,7 +1087,7 @@ function commonUpdate(dt,live){
   for(const z of zones){z.ring.material.opacity=.6+.35*Math.sin(game.time*4);z.beam.material.opacity=.18+.1*Math.sin(game.time*3);z.beam.visible=!(game.state!=='menu'&&Math.hypot(P.x-z.x,P.z-z.z)<z.r+6)}
   
   // storm mood
-  let s=0;for(const t of tornados)if(!t.dying){const d=Math.hypot(camera.position.x-t.x,camera.position.z-t.z);s+=t.ef*(.35+.65*clamp(1-d/350,0,1))}game.storm=lerp(game.storm,clamp(s/4,0,1),1-Math.exp(-.5*dt));
+  let s=0;for(const t of tornados)if(!t.dying){const d=Math.hypot(camera.position.x-t.x,camera.position.z-t.z);s+=t.fx*(.35+.65*clamp(1-d/350,0,1))}game.storm=lerp(game.storm,clamp(s/4,0,1),1-Math.exp(-.5*dt));
   skyMat.uniforms.uTop.value.copy(SKY_TOP_CALM).lerp(SKY_TOP_STORM,game.storm);skyMat.uniforms.uHor.value.copy(HOR_CALM).lerp(HOR_STORM,game.storm);skyMat.uniforms.uStorm.value=game.storm;skyMat.uniforms.uTime.value=game.time;skyMat.uniforms.uFlash.value=game.flash;scene.fog.color.copy(skyMat.uniforms.uHor.value);scene.background.copy(scene.fog.color);scene.fog.far=400-game.storm*150;scene.fog.near=70-game.storm*30;sky.position.copy(camera.position);updateRain(dt,camera.position.x,camera.position.z);sun.intensity=.65-game.storm*.3;
   game.lightT-=dt;if(game.lightT<=0&&tornados.length){lightning();game.lightT=rand(5,13)}
   game.flash=Math.max(0,game.flash-dt*5);hemi.intensity=.8-game.storm*.35+game.flash*2;
