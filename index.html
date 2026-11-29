@@ -406,7 +406,7 @@ function renderFrame(){if(composer&&quality==='high')composer.render();else rend
 
 // ================= WORLD PROPS =================
 let worldGrp=null, props=[], solids=[], cows=[], zones=[], spinners=[], totalValue=0;
-function addProp(obj,x,z,o){obj.position.set(x,hAt(x,z),z);worldGrp.add(obj);const p=Object.assign({obj,x,z,alive:true,inAir:false,tough:1,value:0,r:1,h:3},o);props.push(p);if(p.solid)solids.push(p);if(p.kind==='cow')cows.push(p);totalValue+=p.value;return p}
+function addProp(obj,x,z,o){obj.position.set(x,hAt(x,z),z);worldGrp.add(obj);const p=Object.assign({obj,x,z,alive:true,inAir:false,tough:1,value:0,r:1,h:3},o);props.push(p);if(p.solid)solids.push(p);if(p.kind==='cow')cows.push(p);totalValue+=p.value;if(obj.userData.model)swapProp(p);return p}
 function mkBarn(){const g=new THREE.Group();box(10,6,14,0xa3352b,0,3,0,g);prism(10.8,4.4,14.6,0x4a4440,0,6,0,g);box(4.4,4.6,.2,0xf2efe6,0,2.3,7.05,g);box(.4,4.6,.25,0xa3352b,0,2.3,7.1,g);box(2.2,1.6,.2,0xf2efe6,0,7.3,7.1,g);return g}
 function mkHouse(){const g=new THREE.Group();const col=pick([0xe8e1cf,0xd8c9a3,0xc9d6df,0xf1e7d0,0xb9d0b0]);box(8,4.6,7,col,0,2.3,0,g);prism(8.8,3,7.6,pick([0x5a4a42,0x3e4a56,0x6b3b30]),0,4.6,0,g);box(1.3,2.4,.15,0x6b4a2b,0,1.2,3.55,g);box(1.3,1.1,.15,0x2b3440,-2.4,2.6,3.55,g);box(1.3,1.1,.15,0x2b3440,2.4,2.6,3.55,g);box(.9,2.4,.9,0x7a4a3a,2.4,6.6,-1.4,g);g.userData.col=col;return g}
 function mkSilo(){const g=new THREE.Group();cyl(2.6,14,0xb9bdbf,0,7,0,g);mesh(DOME,0x8f969b,2.65,2.2,2.65,0,14,0,g);cyl(2.65,.3,0x8f969b,0,4.5,0,g);cyl(2.65,.3,0x8f969b,0,9.5,0,g);return g}
@@ -429,6 +429,42 @@ function mkZone(x,z,r){
   const beam=new THREE.Mesh(new THREE.CylinderGeometry(1.4,1.4,90,12,1,true),new THREE.MeshBasicMaterial({color:0x47d6ff,transparent:true,opacity:.28,depthWrite:false,side:THREE.DoubleSide}));beam.position.set(x,45,z);
   worldGrp.add(ring,disc,beam);zones.push({x,z,r,ring,beam});
 }
+// ---- GLB prop models. Every model's front is +z (like the procedural ones), except the cow (head +z, the game wants +x).
+// fit: target size in game units along d (longest horizontal), w (x) or h (height). col = debris colour when a tornado smashes it.
+// The procedural prop is always built first (so the seeded layout never changes); swapProp puts the model inside its group,
+// now or when the file finishes loading, and resizes the collider (box: hx/hz, round: r) and camera height h to fit.
+const PROP_MODELS={
+  barn:{file:'models/barn.glb',fit:{d:14},col:0xa3352b,box:true},
+  farmhouse:{file:'models/farmhouse.glb',fit:{d:10},col:0xe2e0da,box:true},
+  silo:{file:'models/grain-silo.glb',fit:{h:13},col:0x5d6266},
+  cow:{file:'models/holstein-cow.glb',fit:{d:3},rotY:Math.PI/2},
+  storeBuff:{file:'models/buff-brick-storefront.glb',fit:{w:10},col:0xc4a273,box:true},
+  storeDark:{file:'models/dark-brick-storefront.glb',fit:{w:10},col:0x5e3c30,box:true},
+  storeRed:{file:'models/red-brick-storefront.glb',fit:{w:10},col:0x9a3b2c,box:true},
+  tower:{file:'models/steel-water-tower.glb',fit:{h:24},col:0x7f99a8},
+};
+const STORES=['storeBuff','storeDark','storeRed'];
+const propTpl={};
+function propTemplate(key){
+  if(propTpl[key])return propTpl[key];const def=PROP_MODELS[key],src=MODELS[key];if(!src)return null;
+  const inner=src.clone(true);inner.rotation.y=def.rotY||0;const g=new THREE.Group();g.add(inner);g.updateMatrixWorld(true);
+  let bb=new THREE.Box3().setFromObject(g),sz=bb.getSize(new THREE.Vector3());const f=def.fit;
+  const k=f.h?f.h/sz.y:f.w?f.w/sz.x:f.d/Math.max(sz.x,sz.z);inner.scale.setScalar(k);g.updateMatrixWorld(true);
+  bb=new THREE.Box3().setFromObject(g);const c=bb.getCenter(new THREE.Vector3());inner.position.set(-c.x,-bb.min.y,-c.z);
+  sz=bb.getSize(new THREE.Vector3());return propTpl[key]={g,hx:sz.x/2,hz:sz.z/2,h:sz.y};
+}
+function swapProp(p){
+  const key=p.obj.userData.model,tpl=propTemplate(key);if(!tpl||p.obj.userData.swapped||!p.alive)return;
+  const def=PROP_MODELS[key],o=p.obj;o.userData.swapped=true;
+  for(const ch of [...o.children])o.remove(ch);const m=tpl.g.clone(true);m.rotation.y=o.userData.modelRot||0;o.add(m);
+  const turned=Math.round(((o.rotation.y+(o.userData.modelRot||0))/(Math.PI/2)))%2!==0; // buildings sit at 90° steps
+  const hx=turned?tpl.hz:tpl.hx,hz=turned?tpl.hx:tpl.hz;
+  if(def.col)p.mat=M(def.col);
+  if(p.solid){p.h=tpl.h;if(def.box){p.hx=hx;p.hz=hz;p.r=Math.max(hx,hz)}else{p.r=Math.max(hx,hz)*.85;delete p.hx}}
+}
+function useModel(obj,key,rot){obj.userData.model=key;obj.userData.modelRot=rot||0;return obj}
+function onPropModelLoaded(key){for(const p of props)if(p.obj.userData.model===key)swapProp(p)}
+
 function farOK(x,z,list,d){for(const q of list)if(Math.hypot(q.x-x,q.z-z)<d)return false;return true}
 
 function buildWorld(seed){
@@ -445,10 +481,11 @@ function buildWorld(seed){
   for(const bx of centers)for(const bzp of centers){
     const bz=-bzp;
     if(bx===97.5&&bzp===97.5){addProp(mkFireStation(),bx+7,bz,{kind:'hq',solid:true,r:6,hx:5,hz:9,tough:99});mkZone(DEPOT.x-3,DEPOT.z,7.5);continue}
-    if(bx===202.5&&bzp===202.5){addProp(mkTower(),bx,bz,{kind:'tower',solid:true,r:4.4,tough:3,value:5,h:20,mat:M(0x8fc4e0)});continue}
+    if(bx===202.5&&bzp===202.5){addProp(useModel(mkTower(),'tower'),bx,bz,{kind:'tower',solid:true,r:4.4,tough:3,value:5,h:20,mat:M(0x8fc4e0)});continue}
     const ms=pick(townMats);
     if(R()<.4){const h=rr(14,26);addProp(mkShop(20,20,h,ms,true),bx,bz,{kind:'shop',solid:true,r:10.5,hx:10,hz:10,tough:3,value:6,h,mat:ms.plain})}
-    else for(const ox of [-7,7])for(const oz of [-7,7]){if(R()<.15)continue;const m2=pick(townMats);const h=rr(6,13);addProp(mkShop(11,11,h,m2,false),bx+ox,bz+oz,{kind:'shop',solid:true,r:5.8,hx:5.5,hz:5.5,tough:2,value:3,h,mat:m2.plain})}
+    else for(const ox of [-7,7])for(const oz of [-7,7]){if(R()<.15)continue;const m2=pick(townMats);const h=rr(6,13);const sx=bx+ox,sz=bz+oz;
+      addProp(useModel(mkShop(11,11,h,m2,false),STORES[Math.abs(Math.round(sx*7+sz*13))%3],oz>0?0:Math.PI),sx,sz,{kind:'shop',solid:true,r:5.8,hx:5.5,hz:5.5,tough:2,value:3,h,mat:m2.plain})}
   }
   // Farms
   const farms=[];let tries=0;
@@ -465,11 +502,11 @@ function buildWorld(seed){
     const rot=Math.floor(R()*4)*Math.PI/2, c=Math.cos(rot), s=Math.sin(rot);
     const at=(ox,oz)=>[f.x+ox*c-oz*s,f.z+ox*s+oz*c];
     g.fillStyle='#a08d63';g.beginPath();g.ellipse(toC(f.x),toC(f.z),sC(26),sC(22),0,0,6.283);g.fill();
-    let [x,z]=at(-12,8);const house=mkHouse();house.rotation.y=rot;addProp(house,x,z,{kind:'house',solid:true,r:4.8,tough:1,value:3,h:6,mat:M(house.userData.col)});
-    [x,z]=at(9,-6);const barn=mkBarn();barn.rotation.y=rot;addProp(barn,x,z,{kind:'barn',solid:true,r:7.2,tough:2,value:4,h:8,mat:M(0xa3352b)});
-    [x,z]=at(19,-14);addProp(mkSilo(),x,z,{kind:'silo',solid:true,r:2.9,tough:2,value:3,h:14,mat:M(0xb9bdbf)});
+    let [x,z]=at(-12,8);const house=useModel(mkHouse(),'farmhouse');house.rotation.y=rot;addProp(house,x,z,{kind:'house',solid:true,r:4.8,tough:1,value:3,h:6,mat:M(house.userData.col)});
+    [x,z]=at(9,-6);const barn=useModel(mkBarn(),'barn');barn.rotation.y=rot;addProp(barn,x,z,{kind:'barn',solid:true,r:7.2,tough:2,value:4,h:8,mat:M(0xa3352b)});
+    [x,z]=at(19,-14);addProp(useModel(mkSilo(),'silo'),x,z,{kind:'silo',solid:true,r:2.9,tough:2,value:3,h:14,mat:M(0xb9bdbf)});
     for(let i=0;i<3;i++){[x,z]=at(rr(-22,-6),rr(14,22));addProp(mkTree(),x,z,{kind:'tree',r:1.5,value:.3})}
-    for(let i=0;i<2;i++){[x,z]=at(rr(10,22),rr(6,16));const cow=addProp(mkCow(),x,z,{kind:'cow',r:1.2});cow.home={x,z};cow.walk=0;cow.dir=R()*6.28}
+    for(let i=0;i<2;i++){[x,z]=at(rr(10,22),rr(6,16));const cow=addProp(useModel(mkCow(),'cow'),x,z,{kind:'cow',r:1.2});cow.home={x,z};cow.walk=0;cow.dir=R()*6.28}
     for(let i=0;i<4;i++){[x,z]=at(rr(-30,30),rr(26,40));addProp(mkHay(),x,z,{kind:'hay',r:1.2,value:.1})}
   }
   const clearOf=(x,z)=>!onRoad(x,z)&&Math.abs(x)>9&&Math.abs(x-150)>9&&Math.abs(z)>9&&Math.abs(z+150)>9&&!(x>TOWN.x0-8&&x<TOWN.x1+8&&z>TOWN.z0-8&&z<TOWN.z1+8)&&farOK(x,z,farms,32)&&Math.hypot(x-HQ.x,z-HQ.z)>34;
@@ -492,9 +529,10 @@ const DIFF={
 };
 let truck=null;
 // ---- GLB models from models/. Until one loads (or if it fails, e.g. opened from file://) the procedural model is used.
-const MODEL_FILES={dually:'models/dually.glb',trailer:'models/trailer.glb'};
-// rotY turns the model to face +z, scale fits it to game units (about metres)
-const GLB_FIT={dually:{rotY:Math.PI/2,scale:3.7},trailer:{rotY:0,scale:.95}};
+const MODEL_FILES={dually:'models/dually.glb',scout:'models/scout.glb',ironclad:'models/ironclad.glb',trailer:'models/trailer.glb'};
+// rotY turns the model to face +z, scale fits it to game units (about metres), steerMax = front wheel turn limit in radians
+// (the ironclad's Meshy rig says no more than ±25°)
+const GLB_FIT={dually:{rotY:Math.PI/2,scale:3.7},scout:{rotY:Math.PI/2,scale:5.6},ironclad:{rotY:Math.PI/2,scale:7,steerMax:25*Math.PI/180},trailer:{rotY:0,scale:.95}};
 const MODELS={};
 function prepModel(m){
   // the scene renders without sRGB output, so bring glTF linear colours and sRGB textures into the same space as the rest
@@ -528,14 +566,15 @@ function onModelLoaded(){ // swap the new model in if a game is already running
   if(truck&&game.state!=='menu'){scene.remove(truck.root,truck.tr);truck=buildVehicle(game.veh);scene.add(truck.root,truck.tr)}
 }
 if(THREE.GLTFLoader){const ld=new THREE.GLTFLoader();
-  for(const [k,url] of Object.entries(MODEL_FILES))ld.load(url,g=>{prepModel(g.scene);MODELS[k]=g.scene;onModelLoaded()},undefined,e=>console.warn('Model failed to load, using the built-in one:',url,e))}
+  for(const [k,url] of Object.entries(MODEL_FILES))ld.load(url,g=>{prepModel(g.scene);MODELS[k]=g.scene;onModelLoaded()},undefined,e=>console.warn('Model failed to load, using the built-in one:',url,e));
+  for(const [k,d] of Object.entries(PROP_MODELS))ld.load(d.file,g=>{prepModel(g.scene);MODELS[k]=g.scene;onPropModelLoaded(k)},undefined,e=>console.warn('Model failed to load, using the built-in one:',d.file,e))}
 function buildVehicle(key){
   const v=VEH[key];const root=new THREE.Group();root.rotation.order='YXZ';const body=new THREE.Group();root.add(body);
   const paint=M(v.color),dark=M(0x1d1f22),glass=M(0x26323d),chrome=M(0xb9bfc4),stripe=M(v.stripe),amber=EM(0xffb41f),head=EM(0xfff6c8),red=EM(0xff3030);
   const WG=new THREE.CylinderGeometry(1,1,1,16);WG.rotateZ(Math.PI/2);
   const wheels=[],steer=[];
   function wheel(x,z,r,w,isSteer){const piv=new THREE.Group();piv.position.set(x,r,z);root.add(piv);const t=mesh(WG,0x161616,w,r,r,0,0,0,piv);mesh(WG,0xaab0b6,1.04,.5,.5,0,0,0,t,false);mesh(BOX,0x161616,1.06,.25,1.3,0,0,0,t,false);wheels.push(t);if(isSteer)steer.push(piv)}
-  let hitch=-3.4, tankScale=1;
+  let hitch=-3.4, tankScale=1, steerMax=GLB_FIT[key]&&GLB_FIT[key].steerMax||.45;
   if(MODELS[key]){const r=rigGLB(MODELS[key],GLB_FIT[key]);body.add(r.root);wheels.push(...r.wheels);steer.push(...r.steer);hitch=r.bb.min.z+.15;tankScale=key==='ironclad'?1.12:key==='scout'?.8:1}
   else if(key==='dually'){
     box(2.1,.45,6.2,dark,0,.95,0,body);box(2.25,1.0,1.7,paint,0,1.6,2.15,body);box(2.3,1.55,2.1,paint,0,2.05,.45,body);
@@ -559,7 +598,7 @@ function buildVehicle(key){
     for(const x of [-1.2,1.2])for(const z of [2.6,-2.8])mesh(CYL,0x2a2a2a,.18,1.2,.18,x,.9,z,body);
     for(const x of [-1.25,1.25]){wheel(x,2,.78,.55,true);wheel(x,-2,.78,.55)}hitch=-3.5;tankScale=1.12;
   }
-  if(MODELS.trailer){const r=rigGLB(MODELS.trailer,GLB_FIT.trailer);return {root,body,wheels,steer,tr:r.root,trWheels:r.wheels,hitch,L:r.bb.max.z-.15,sprayY:r.bb.max.y+.3}}
+  if(MODELS.trailer){const r=rigGLB(MODELS.trailer,GLB_FIT.trailer);return {root,body,wheels,steer,steerMax,tr:r.root,trWheels:r.wheels,hitch,L:r.bb.max.z-.15,sprayY:r.bb.max.y+.3}}
   // trailer with absorber tank
   const tr=new THREE.Group();const L=4.4;
   box(.25,.2,L-1.2,dark,0,.95,(L-1.2)/2+.6,tr);box(2.4,.3,4.4,dark,0,1.05,-.5,tr);
@@ -567,7 +606,7 @@ function buildVehicle(key){
   for(const z of [-1.7,.7]){const b=mesh(CYL,0x2c8fd6,.98*tankScale,.25,.98*tankScale,0,2.1+(tankScale-1),z,tr);b.rotation.x=Math.PI/2}
   mesh(CYL,0x2c8fd6,.25,.7,.25,0,3.2+(tankScale-1)*2,-.5,tr);box(.4,.2,.06,red,-1,1.2,-2.72,tr);box(.4,.2,.06,red,1,1.2,-2.72,tr);
   const trWheels=[];for(const x of [-1.3,1.3]){const t=mesh(WG,0x161616,.4,.55,.55,x,.55,-.3,tr);mesh(WG,0xaab0b6,1.04,.5,.5,0,0,0,t,false);trWheels.push(t)}
-  return {root,body,wheels,steer,tr,trWheels,hitch,L,sprayY:3.2+(tankScale-1)*2};
+  return {root,body,wheels,steer,steerMax,tr,trWheels,hitch,L,sprayY:3.2+(tankScale-1)*2};
 }
 
 // ================= GAME STATE =================
@@ -1034,7 +1073,7 @@ function updatePlayer(dt){
    P.slopeP=lerp(P.slopeP||0,-Math.atan2(hf-hb,4.8),1-Math.exp(-10*dt));P.slopeR=lerp(P.slopeR||0,Math.atan2(hl-hr,2.4),1-Math.exp(-10*dt));}
   const roll=-P.steerVis*P.speed*.004+(inCore?Math.sin(game.time*17)*.04*inCore.fx/v.weight:0);
   truck.root.rotation.set(P.slopeP-thr*.02*Math.sign(P.speed||1)+(road?0:Math.sin(game.time*22)*.008*Math.min(1,Math.abs(P.speed)/20)),P.h,roll+P.slopeR);
-  for(const w of truck.wheels)w.rotation.x+=P.speed*dt/.6;for(const s of truck.steer)s.rotation.y=P.steerVis*.45;
+  for(const w of truck.wheels)w.rotation.x+=P.speed*dt/.6;for(const s of truck.steer)s.rotation.y=P.steerVis*truck.steerMax;
   updateTrailer();
   P.wind=wind;P.inCore=inCore;
   return [near,nd];
@@ -1055,7 +1094,9 @@ function updateCamera(dt,near,nd){
   const back=19+close*8,up=9.5+close*6;
   const tgt=new THREE.Vector3(P.x-fx*back,up+truck.root.position.y,P.z-fz*back);
   camPos.lerp(tgt,1-Math.exp(-4.5*dt));
-  let minY=hAt(camPos.x,camPos.z)+2.5;for(const p of solids){if(!p.alive)continue;const dd=Math.hypot(camPos.x-p.x,camPos.z-p.z);if(dd<p.r+2.5)minY=Math.max(minY,hAt(p.x,p.z)+p.h+3)}
+  let minY=hAt(camPos.x,camPos.z)+2.5;for(const p of solids){if(!p.alive)continue;const dx=camPos.x-p.x,dz=camPos.z-p.z;
+    const near=p.hx?Math.hypot(Math.max(0,Math.abs(dx)-p.hx),Math.max(0,Math.abs(dz)-p.hz))<3.5:Math.hypot(dx,dz)<p.r+2.5; // boxes for square buildings
+    if(near)minY=Math.max(minY,hAt(p.x,p.z)+p.h+3)}
   if(camPos.y<minY)camPos.y=lerp(camPos.y,minY,1-Math.exp(-10*dt));
   const shake=(P.inCore?P.inCore.fx*.12:0)+(P.wind||0)*.08;
   camera.position.set(camPos.x+rand(-shake,shake),camPos.y+rand(-shake,shake),camPos.z+rand(-shake,shake));

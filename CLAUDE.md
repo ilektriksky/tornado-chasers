@@ -31,7 +31,7 @@ The script is split into sections, each marked by a `// ================= NAME` 
 | AUDIO | Web Audio synthesized sounds (wind, engine, pops, thunder, siren, moo). No audio files |
 | HUD | Toasts, minimap, compass arrow, the target panel |
 | PLAYER | Driving, wind push, damage, collisions, fireworks and absorber, refills, wrecks, the trailer hitch |
-| CAMERA | Chase camera. It stays above the ground and lifts over buildings |
+| CAMERA | Chase camera. It stays above the ground and lifts over buildings (box-aware for square ones) |
 | WAVES | Wave lists and spawn pacing |
 | MAIN LOOP / FLOW / INPUT | `frame`, `startGame`, `toMenu`, keyboard, touch buttons, menu wiring |
 
@@ -65,7 +65,12 @@ Done:
 
 ## Next up
 
-1. **Meshy models.** Done: `dually.glb` and `trailer.glb` (the trailer is used behind every vehicle). The loader is just above `buildVehicle`: add the file to `MODEL_FILES` and its facing and scale to `GLB_FIT`. `rigGLB` re-parents wheel and steer nodes into spin and steer groups in the truck frame, and `prepModel` turns untextured materials into Lambert, since shiny PBR blooms to white with no env map. Downscale big textures before committing: the dually's 4K JPEGs were resized with `sips` and repacked, taking it from 27 MB to 8 MB, and the original `red-dually.glb` is gitignored. Still to come into `models/`: `scout.glb`, `ironclad.glb`, `barn.glb`, `farmhouse.glb`, `silo.glb`, `store1.glb`, `store2.glb`, `watertower.glb`, `cow.glb`. The vehicles have **separate wheel nodes with spin pivots, and steering pivots on the front wheels**. Load them with r128 `GLTFLoader` (jsDelivr `three@0.128.0/examples/js/loaders/GLTFLoader.js`). Find the wheel and steer nodes by name ("wheel", "tire", "steer"; ask if the names are unclear). Fix scale and facing in code, and fall back to the procedural models if a load fails. Keep each file under 15 MB, the per-file limit for artifacts.
+1. **Meshy models.** Done: all three vehicles, the trailer (used behind every vehicle), barn, farmhouse, grain silo, Holstein cow, three storefronts (buff, dark and red brick) and the steel water tower are in `models/`. Every one falls back to its procedural model if it fails to load (e.g. from `file://`).
+   - **Vehicles:** `MODEL_FILES` and `GLB_FIT` sit just above `buildVehicle`. GLB_FIT sets facing, scale and `steerMax`, the front wheel turn limit (the ironclad's Meshy rig says ±25°). `rigGLB` re-parents the nodes named "wheel"/"tire" and "steer" into spin and steer groups in the truck frame.
+   - **Props:** the `PROP_MODELS` table is in WORLD PROPS. The procedural prop is always built first, so the seeded layout and `R()` sequence never change. `useModel` tags it, and `swapProp` puts the model in its group (now, or when the file loads) and resizes the collider (box `hx`/`hz`, or round `r`) and the camera height `h`. Storefronts fill the small town lots: which one goes where comes from a position hash, and each faces its street. The big 20×20 lots are still procedural.
+   - `prepModel` turns untextured materials into Lambert, since shiny PBR blooms to white with no env map.
+   - Keep each file under 15 MB. Downscale big textures with `sips` and repack (the dually went from 27 MB to 8 MB; the original `red-dually.glb` is gitignored).
+   - Every model's front is +z, except the cow, whose head is at +z when the game wants +x.
 2. **Two players.** Split-screen co-op with separate cameras, keyboard plus Gamepad API controls, and team-up bonuses. Possibly also a shared-truck mode where one player drives and the other runs the fireworks and absorber.
 3. **Multi-device mode**, hosted on the owner's home server (a Mac). Planned for after the models.
 4. **Nice to have:** better trees, cameras that avoid tornado clipping, a dust trail behind the truck.
