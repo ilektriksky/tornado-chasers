@@ -253,7 +253,10 @@ const toC=v=>(v+HALF)/WORLD*GS, sC=v=>v/WORLD*GS;
 const groundTex=new THREE.CanvasTexture(gc); groundTex.anisotropy=renderer.capabilities.getMaxAnisotropy();
 const ground=new THREE.Mesh(new THREE.PlaneGeometry(WORLD,WORLD),new THREE.MeshLambertMaterial({map:groundTex}));
 ground.rotation.x=-Math.PI/2; ground.receiveShadow=true; scene.add(ground);
-const outer=new THREE.Mesh(new THREE.PlaneGeometry(4000,4000),M(0x5d7a37)); outer.rotation.x=-Math.PI/2; outer.position.y=-.06; scene.add(outer);
+// grass beyond the county edge: a square ring with a hole for the county, so it can't cover valleys that dip below y=0
+const outer=(()=>{const sh=new THREE.Shape();sh.moveTo(-2000,-2000);sh.lineTo(2000,-2000);sh.lineTo(2000,2000);sh.lineTo(-2000,2000);
+  const hole=new THREE.Path(),hh=HALF-1;hole.moveTo(-hh,-hh);hole.lineTo(-hh,hh);hole.lineTo(hh,hh);hole.lineTo(hh,-hh);sh.holes.push(hole);
+  const m=new THREE.Mesh(new THREE.ShapeGeometry(sh),M(0x5d7a37));m.rotation.x=-Math.PI/2;m.position.y=-.06;return m})(); scene.add(outer);
 // edge tree wall hint: dark band
 const cloudTex=canvasTex(512,512,(x)=>{x.fillStyle='#59616b';x.fillRect(0,0,512,512);for(let i=0;i<420;i++){const px=Math.random()*512,py=Math.random()*512,r=20+Math.random()*60,l=Math.random()<.5;const gr=x.createRadialGradient(px,py,0,px,py,r);gr.addColorStop(0,l?'rgba(140,148,158,.35)':'rgba(30,34,40,.35)');gr.addColorStop(1,'rgba(0,0,0,0)');x.fillStyle=gr;x.fillRect(px-r,py-r,r*2,r*2)}});
 cloudTex.wrapS=cloudTex.wrapT=THREE.RepeatWrapping; cloudTex.repeat.set(5,5);
