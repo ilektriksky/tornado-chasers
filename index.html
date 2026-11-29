@@ -828,7 +828,8 @@ function updateCows(dt){
 const SPN=5000;const spPos=new Float32Array(SPN*3).fill(-999),spCol=new Float32Array(SPN*3);
 const spV=new Float32Array(SPN*3),spL=new Float32Array(SPN),spM=new Float32Array(SPN),spC=new Float32Array(SPN*3),spG=new Float32Array(SPN);let spHead=0;
 const spGeo=new THREE.BufferGeometry();spGeo.setAttribute('position',new THREE.BufferAttribute(spPos,3));spGeo.setAttribute('color',new THREE.BufferAttribute(spCol,3));
-const spPts=new THREE.Points(spGeo,new THREE.PointsMaterial({size:1.6,map:sparkTex,vertexColors:true,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false}));spPts.frustumCulled=false;scene.add(spPts);
+// drawn after the tornado layers (renderOrder 1..7) and unfogged, so fireworks and absorber spray glow through the dust
+const spPts=new THREE.Points(spGeo,new THREE.PointsMaterial({size:2.2,map:sparkTex,vertexColors:true,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,fog:false}));spPts.frustumCulled=false;spPts.renderOrder=50;scene.add(spPts);
 function spark(x,y,z,vx,vy,vz,life,r,gg,b,grav=-6){const i=spHead;spHead=(spHead+1)%SPN;const i3=i*3;spPos[i3]=x;spPos[i3+1]=y;spPos[i3+2]=z;spV[i3]=vx;spV[i3+1]=vy;spV[i3+2]=vz;spL[i]=spM[i]=life;spC[i3]=r;spC[i3+1]=gg;spC[i3+2]=b;spG[i]=grav}
 function updateSparks(dt){
   const drag=Math.exp(-1.2*dt);
@@ -850,7 +851,7 @@ function launchFirework(near,nd){
   const fx=Math.sin(P.h),fz=Math.cos(P.h);const inside=near&&nd<coreR(near)*1.05;
   const x=P.x-fx*1.8,z=P.z-fz*1.8;const hue=Math.random();
   const m=new THREE.Mesh(ROCKET_GEO,EM(new THREE.Color().setHSL(hue,1,.6).getHex()));const y0=hAt(x,z)+2.8;m.position.set(x,y0,z);scene.add(m);
-  const r={m,x,y:y0,z,t:inside?near:null,ang:inside?Math.atan2(z-near.z,x-near.x):0,rad:inside?Math.hypot(x-near.x,z-near.z):0,vx:fx*4+rand(-2,2),vz:fz*4+rand(-2,2),vy:34,life:0,max:inside?1.4:1.15,hue};
+  const r={m,x,y:y0,z,t:inside?near:null,ang:inside?Math.atan2(z-near.z,x-near.x):0,rad:inside?Math.hypot(x-near.x,z-near.z):0,vx:fx*4+rand(-2,2),vz:fz*4+rand(-2,2),vy:34,life:0,max:inside?.85:1.15,hue}; // inside: burst ~18m up so it's in the chase camera's view
   rockets.push(r);SFX.whistle();
   if(inside){
     near.scan=Math.min(100,near.scan+100/(1+near.ef*.75)*DIFF[game.diff].scan);
@@ -860,7 +861,7 @@ function launchFirework(near,nd){
 function updateRockets(dt){
   for(let i=rockets.length-1;i>=0;i--){
     const r=rockets[i];r.life+=dt;
-    if(r.t&&tornados.includes(r.t)){const t=r.t;r.ang+=4.5*dt;r.rad=lerp(r.rad,coreR(t)*.4,1-Math.exp(-3*dt));r.y+=32*dt;const [bx,bz]=bendAt(t,r.y/t.H);r.x=t.x+bx+Math.cos(r.ang)*r.rad;r.z=t.z+bz+Math.sin(r.ang)*r.rad}
+    if(r.t&&tornados.includes(r.t)){const t=r.t;r.ang+=4.5*dt;r.rad=lerp(r.rad,coreR(t)*.4,1-Math.exp(-3*dt));r.y+=19*dt;const [bx,bz]=bendAt(t,r.y/t.H);r.x=t.x+bx+Math.cos(r.ang)*r.rad;r.z=t.z+bz+Math.sin(r.ang)*r.rad}
     else{r.x+=r.vx*dt;r.z+=r.vz*dt;r.y+=r.vy*dt;r.vy-=6*dt}
     r.m.position.set(r.x,r.y,r.z);
     spark(r.x,r.y-.5,r.z,rand(-1,1),rand(-4,-1),rand(-1,1),.5,1.3,.8,.3,0);
