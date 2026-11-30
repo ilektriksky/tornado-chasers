@@ -33,6 +33,7 @@ The script is split into sections, each marked by a `// ================= NAME` 
 | PLAYER | Driving, wind push, damage, collisions, fireworks and absorber, refills, wrecks, the trailer hitch |
 | CAMERA | Chase camera. It stays above the ground and lifts over buildings (box-aware for square ones) |
 | WAVES | Wave lists and spawn pacing |
+| RAMPAGE | "Be the Tornado" mode: `startRampage`, `updateMe` (your tornado), growth (`rampEat`, `levelUp`), traffic (`updateTraffic`), storm chasers (`updateChasers`), its camera and HUD. `rampUpdate` replaces the chase update when `game.mode==='rampage'` |
 | MAIN LOOP / FLOW / INPUT | `frame`, `startGame`, `toMenu`, keyboard, touch buttons, menu wiring |
 
 ### Gameplay rules
@@ -46,7 +47,8 @@ The script is split into sections, each marked by a `// ================= NAME` 
 - **Gas station:** when a tornado reaches it, `explodeGas` sets off a fireball, smoke and sparks, a boom and a camera shake, then puts the `gasWreck` model in the same group. The wreck burns for 30s and you can drive through it (it leaves `solids`). The fire effects draw after the tornado layers so they show inside the storm.
 - **Animals:** props with `animal:true` (cows, pigs, horses) wander around `home` within `roam` metres at `spd`. They fly safely in tornadoes and land on their feet. Pigs stay in a small fenced pen.
 - **Spinning parts:** `spinners` turn on y each frame, or on z when `userData.spinZ` is set. `swapProp` registers GLB nodes named `dish` (HQ radar) and `blades` (windmill).
-- **Debug hook:** `window.__game` exposes `{game, P, tornados(), props(), startGame}` for tests.
+- **Rampage mode** (`game.mode==='rampage'`, picked on the menu as BE THE TORNADO): open-ended, no losing. You steer a tornado flagged `t.player` (`updateTornados` skips its AI steering). Sucking things up adds `MASS` per kind; `RAMP.need` sets the thresholds for EF1 → 2 → 3 → 4 → 5 → 10. Each level-up swaps in a bigger tornado that starts at the old size and swells. The normal `tough <= ef` rule gates what you can wreck, so the town opens up as you grow (HQ and the fire station are tough 5 in this mode). Flattening every solid prop in the town shows TOWN FLATTENED! with a KEEP SPINNING button. BOOST (Space or the FIREWORKS button) and ROAR (E or the ABSORB button, 6s cooldown, grabs everything you can wreck within 2.8× your core) reuse the chase controls. Traffic cars drive the four main roads and speed up near you; storm chasers (1 + level, max 4) drive out to circle you and pop fireworks but can't hurt you. Both are props (`kind` `car`/`chaser`) that get flung and respawn. `P` is kept on your tornado (`syncP`) so sounds, the minimap and the compass work unchanged.
+- **Debug hook:** `window.__game` exposes `{game, P, tornados(), props(), startGame, me(), cars(), chasers(), rampEat(p)}` for tests.
 
 ## Testing
 
@@ -65,6 +67,7 @@ Done:
 - Core loop, three vehicles, Rookie and Pro modes, waves, minimap and compass, touch controls (left-thumb floating joystick: sideways steers, up is gas, down is brake/reverse; the right side holds only FIREWORKS and ABSORB), synthesized sound
 - Menacing shader tornadoes: rope-to-wedge funnels, wall cloud, rain curtains, debris cloud, storm sky, lightning
 - Rolling hills, swaying grass and wheat, bloom, Fancy/Fast graphics setting
+- Rampage mode, step 1 of "be the tornado" (see Gameplay rules)
 
 ## Next up
 
@@ -76,9 +79,10 @@ Done:
    - `prepModel` turns untextured materials into Lambert, since shiny PBR blooms to white with no env map.
    - Keep each file under 15 MB, and a few MB if it can be. Meshy textures are often 2048–4096px: move the original to `models/src/` and run `python3 tools/shrink-glb.py models/src/x.glb models/x.glb` (textures to 1024px, metal/roughness 512; use 512 for small props).
    - Every model's front is +z, except the cow, pig, horse and parked pickup, which get `rotY: π/2` (animals walk along +x; the pickup's nose is at -x).
-2. **Two players.** Split-screen co-op with separate cameras, keyboard plus Gamepad API controls, and team-up bonuses. Possibly also a shared-truck mode where one player drives and the other runs the fireworks and absorber.
-3. **Multi-device mode**, hosted on the owner's home server (a Mac). Planned for after the models.
-4. **Nice to have:** cameras that avoid tornado clipping, a dust trail behind the truck.
+2. **Rampage step 2** (after the kids have tested step 1): chasers that fight back, e.g. scanning and absorbing your tornado so you shrink, and you have to outrun or outgrow them. Step 3 is brother vs brother (one tornado, one chase truck), which shares the work with two players below.
+3. **Two players.** Split-screen co-op with separate cameras, keyboard plus Gamepad API controls, and team-up bonuses. Possibly also a shared-truck mode where one player drives and the other runs the fireworks and absorber.
+4. **Multi-device mode**, hosted on the owner's home server (a Mac). Planned for after the models.
+5. **Nice to have:** cameras that avoid tornado clipping, a dust trail behind the truck.
 
 ## Working agreements
 
