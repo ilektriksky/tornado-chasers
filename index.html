@@ -780,7 +780,7 @@ function stormMat(kind,o){
     uDens:{value:o.dens??1},uFlash:{value:0},uLight:{value:SUN_DIR},uColLow:{value:new THREE.Color(o.low||0x4a4038)},uColHigh:{value:new THREE.Color(o.high||0x6c7178)}}]),
     vertexShader:STORM_VERT,fragmentShader:STORM_FRAG,transparent:true,depthWrite:false,side:THREE.DoubleSide,fog:true});
 }
-// EF10 "mega" tornado (a kid-requested special): sized like an EF7.5, purple, but its wind, damage and scan
+// EF10 "mega" tornado (a kid-requested special): sized like an EF7.5, nearly black, but its wind, damage and scan
 // difficulty use fx=6 and its power fits one dually tank, so it stays beatable. It can wreck anything (tough<=ef).
 function makeTornado(ef,x,z,seed){
   const mega=ef>=10,vis=mega?7.5:ef;
@@ -815,13 +815,16 @@ function makeTornado(ef,x,z,seed){
   // shader layers
   const s=t.seed,sh={flare:t.flare,pow:t.pow,bf:t.bf,bp:t.bp,bs:s};
   t.layers=[
-    {m:new THREE.Mesh(STORM_GEO,stormMat(0,{...sh,seed:s,base:t.base,dens:t.rope?1.6:1.0,spin:2.6,low:t.mega?0x3a1f4a:t.rope?(ef===1?0x857a6e:0x473d34):0x40362d,high:t.mega?0x6a4a8c:t.rope?(ef===1?0xe2e6ea:0x4c5259):0x5d636b,wob:t.rope?.5:1})),kind:'core',rs:.82},
-    {m:new THREE.Mesh(STORM_GEO,stormMat(0,{...sh,seed:s+7,base:t.base,dens:t.rope?.3:.55,spin:2.0,low:t.mega?0x52305e:0x5a4c3e,high:t.mega?0x8a6aa8:0x7d838a,wob:t.rope?.8:1.6})),kind:'core',rs:t.rope?1.35:1.12},
+    {m:new THREE.Mesh(STORM_GEO,stormMat(0,{...sh,seed:s,base:t.base,dens:t.rope?1.6:1.0,spin:2.6,low:t.mega?0x1a1816:t.rope?(ef===1?0x857a6e:0x473d34):0x40362d,high:t.mega?0x2b2d31:t.rope?(ef===1?0xe2e6ea:0x4c5259):0x5d636b,wob:t.rope?.5:1})),kind:'core',rs:.82},
+    {m:new THREE.Mesh(STORM_GEO,stormMat(0,{...sh,seed:s+7,base:t.base,dens:t.rope?.3:.55,spin:2.0,low:t.mega?0x24211e:0x5a4c3e,high:t.mega?0x3a3d42:0x7d838a,wob:t.rope?.8:1.6})),kind:'core',rs:t.rope?1.35:1.12},
     {m:new THREE.Mesh(STORM_GEO,stormMat(1,{...sh,seed:s+3,dens:.95,spin:.55,high:0x3e444c})),kind:'wall'},
     {m:new THREE.Mesh(STORM_GEO,stormMat(3,{...sh,seed:s+5,dens:.95,spin:.12,high:0x343a41,wob:.4})),kind:'base'},
     {m:new THREE.Mesh(RAIN_GEO,stormMat(2,{...sh,seed:s+9,dens:t.rope?.35:.8,high:0x7a838c,wob:.2})),kind:'rain'},
+    {m:new THREE.Mesh(RAIN_GEO,stormMat(2,{...sh,seed:s+9,dens:t.rope?.35:.8,high:0x7a838c,wob:.2})),kind:'rain',back:true},
   ];
-  t.layers.forEach((L,i)=>{L.m.frustumCulled=false;L.m.renderOrder=2+i;L.m.rotation.y=i===4?Math.random()*6.28:0});
+  // the rain curtain is split: its far wall (back faces) draws before the funnel, its near wall after, so rain behind never covers the funnel
+  const rr=Math.random()*6.28;
+  t.layers.forEach((L,i)=>{L.m.frustumCulled=false;L.m.renderOrder=L.back?.5:2+i;L.m.rotation.y=L.kind==='rain'?rr:0;if(L.kind==='rain')L.m.material.side=L.back?THREE.BackSide:THREE.FrontSide});
   t.pts.renderOrder=1;
   t.group=new THREE.Group();t.group.add(t.pts,t.specks,...t.layers.map(L=>L.m));t.group.position.set(x,0,z);scene.add(t.group);
   tornados.push(t);return t;
