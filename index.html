@@ -86,6 +86,7 @@ h2{font-family:var(--display);font-weight:400;font-size:17px;margin:18px 0 8px;l
 .diff{flex:1 1 200px;background:var(--panel);border:3px solid rgba(255,255,255,.14);border-radius:14px;padding:10px 12px;cursor:pointer;color:var(--ink);text-align:left;font:800 14px var(--body)}
 .diff b{font-family:var(--display);font-weight:400;font-size:17px;display:block}
 .diff span{color:var(--muted);font-size:13px}
+.sizes .diff{flex:1 1 52px;text-align:center;padding:8px 4px}.sizes .diff.grow{flex:1 1 100%;text-align:left;padding:10px 12px}
 .diff.sel{border-color:var(--absorb);background:rgba(71,214,255,.1)}
 .how{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:0;padding:0;list-style:none;counter-reset:s}
 .how li{background:var(--panel);border-radius:12px;padding:10px;font-size:14px;font-weight:800;counter-increment:s}
@@ -162,6 +163,12 @@ body.touch #rbl .lbl{font-size:10px}
     <div class="diffs">
       <button class="diff sel" type="button" data-m="chase"><b>STORM CHASER</b><span>Drive into tornadoes and stop them.</span></button>
       <button class="diff" type="button" data-m="rampage"><b>BE THE TORNADO</b><span>Smash farms, gobble up cars, grow to EF10 and flatten the town!</span></button>
+    </div>
+    <h2 class="rampOnly">HOW BIG?</h2>
+    <div class="diffs rampOnly sizes">
+      <button class="diff sel grow" type="button" data-s="grow"><b>GROW BY EATING</b><span>Start as EF1 and grow by sucking things up.</span></button>
+      <button class="diff" type="button" data-s="1"><b>EF1</b></button><button class="diff" type="button" data-s="2"><b>EF2</b></button><button class="diff" type="button" data-s="3"><b>EF3</b></button>
+      <button class="diff" type="button" data-s="4"><b>EF4</b></button><button class="diff" type="button" data-s="5"><b>EF5</b></button><button class="diff" type="button" data-s="10"><b>EF10</b></button>
     </div>
     <h2 class="chaseOnly">PICK YOUR RIG</h2>
     <div class="vehicles chaseOnly" id="vehicles"></div>
@@ -686,7 +693,7 @@ function buildVehicle(key){
 }
 
 // ================= GAME STATE =================
-const game={state:'menu',mode:'chase',veh:'dually',diff:'rookie',wave:0,score:0,kills:0,dmg:0,queue:[],spawnT:0,between:0,time:0,storm:0,lightT:6,flash:0};
+const game={state:'menu',mode:'chase',rSize:'grow',veh:'dually',diff:'rookie',wave:0,score:0,kills:0,dmg:0,queue:[],spawnT:0,between:0,time:0,storm:0,lightT:6,flash:0};
 const P={x:HQ.x,z:HQ.z,h:Math.PI/2,speed:0,px:0,pz:0,hp:100,fw:12,tank:100,fwCd:0,steerVis:0,wreck:null,tx:0,tz:0,absorbing:false,hint:'',hintT:0,mooCd:0,thudCd:0,refillMsg:0,edgeMsg:0};
 let tornados=[], debris=[], rockets=[], bolts=[];
 const keys={}, T={};
@@ -775,14 +782,15 @@ function stormMat(kind,o){
 }
 // EF10 "mega" tornado (a kid-requested special): sized like an EF7.5, purple, but its wind, damage and scan
 // difficulty use fx=6 and its power fits one dually tank, so it stays beatable. It can wreck anything (tough<=ef).
-function makeTornado(ef,x,z){
+function makeTornado(ef,x,z,seed){
   const mega=ef>=10,vis=mega?7.5:ef;
-  const t={ef,mega,fx:Math.min(ef,6),x,z,r:5.5+vis*3.1,H:85+vis*12,seed:Math.random()*50,heading:Math.random()*6.28,speed:(4.5+vis*.8),
+  const t={ef,mega,fx:Math.min(ef,6),x,z,r:5.5+vis*3.1,H:85+vis*12,seed:seed??Math.random()*50,heading:Math.random()*6.28,speed:(4.5+vis*.8),
     age:0,grow:0,scale:1,maxPower:mega?90:20+ef*15,scan:0,scanDone:false,dying:false,dieT:0,target:null,targetT:0,scarAcc:0,tint:0,
     base:.2+vis*.075,flare:1.05,pow:1.6,bk:1.4,bf:2.4,bp:2};
   // EF1-2 are long, thin, snaking rope tornadoes (a 6-year-old's request): narrow tube, small cone at the top, big S-bend
   if(!mega&&ef<=2){t.rope=true;t.H=135+ef*12;t.flare=1.5;t.pow=5;
-    if(ef===1){t.base=.1;t.bk=5.5;t.bf=3.4;t.bp=1.1}else{t.base=.5;t.pow=3;t.flare=1.3;t.bk=3.2;t.bf=3.8;t.bp=1.25}}
+    if(ef===1){t.base=.1;t.bk=5.5;t.bf=3.4;t.bp=1.1}else{t.base=.3;t.pow=3.5;t.flare=1.3;t.bk=3.2;t.bf=3.8;t.bp=1.25}}
+  t.rw=t.r;t.wisp=t.rope?0:1;t.dust=t.rope&&ef===1?.55:1;
   t.lx=0;t.lz=0;t.lag=t.rope?2.6:1.2; // the top drifts behind the base when it moves (seconds of travel)
   ef=vis; // the rest of this function only uses ef for looks
   t.power=t.maxPower;
@@ -824,6 +832,8 @@ function coreR(t){return t.r*t.scale*Math.max(t.grow,.001)}
 function updateTornadoVisual(t,dt){
   const die=t.dying?clamp(1-(t.dieT-2.5)/1.5,0,1):1;t.out=t.dying?Math.min(1,t.dieT/3):0;
   const sc=t.scale*(t.dying?.4+.6*die:1),R0=t.r*sc,H=t.H,kb=t.r*t.bk*t.scale*(1+1.5*t.out),T0=game.time*.55+t.seed,T1=game.time*.45+t.seed*1.3;
+  if(t.tgt){const e=1-Math.exp(-dt/1.6);for(const k in t.tgt)t[k]+=(t.tgt[k]-t[k])*e;
+    for(const L of t.layers){const g=L.tgt,u=L.m.material.uniforms;if(L.rs)L.rs+=(g.rs-L.rs)*e;u.uDens.value+=(g.dens-u.uDens.value)*e;u.uWob.value+=(g.wob-u.uWob.value)*e;u.uColLow.value.lerp(g.low,e);u.uColHigh.value.lerp(g.high,e)}}
   if(dt>0&&t.px!==undefined){const m=t.H*.7;let ax=-(t.x-t.px)/dt*t.lag,az=-(t.z-t.pz)/dt*t.lag;const d=Math.hypot(ax,az);if(d>m){ax*=m/d;az*=m/d}
     const e=1-Math.exp(-1.2*dt);t.lx+=(ax-t.lx)*e;t.lz+=(az-t.lz)*e}
   t.px=t.x;t.pz=t.z;
@@ -832,11 +842,11 @@ function updateTornadoVisual(t,dt){
   for(let i=0;i<n;i++){
     const i3=i*3;
     if(t.type[i]===0){let h=t.hh[i]+dt*t.sp[i]*.12;if(h>1)h-=1;t.hh[i]=h;const a=(t.aa[i]+=dt*t.sp[i]*(3.2-h*1.8));
-      if(h<cut||h>.92||t.rope){p[i3+1]=-999;continue} // ropes are a clean tube: no puffy wisps
+      if(h<cut||h>.92||(i%97)/97>=t.wisp){p[i3+1]=-999;continue} // ropes are a clean tube: no puffy wisps
       const rad=prof(h)*t.jj[i],pw=Math.pow(h,t.bp),kk=pw*kb;p[i3]=Math.sin(T0+h*bf)*kk+t.lx*pw+Math.cos(a)*rad;p[i3+1]=h*H;p[i3+2]=Math.cos(T1+h*bz)*kk+t.lz*pw+Math.sin(a)*rad;
     }else{let h=t.hh[i]+dt*t.sp[i]*.03;if(h>.16)h-=.16;t.hh[i]=h;const a=(t.aa[i]+=dt*t.sp[i]*(2.6-h*4));
       if(t.grow<.85||(t.dying&&t.dieT>1.4)){p[i3+1]=-999;continue}
-      const rad=R0*t.jj[i]*(.75+h*5)*(t.rope&&t.ef===1?.55:1);p[i3]=Math.cos(a)*rad;p[i3+1]=h*H*.55+1;p[i3+2]=Math.sin(a)*rad}
+      const rad=R0*t.jj[i]*(.75+h*5)*t.dust;p[i3]=Math.cos(a)*rad;p[i3+1]=h*H*.55+1;p[i3+2]=Math.sin(a)*rad}
   }
   t.geo.attributes.position.needsUpdate=true;
   const sp=t.spos;
@@ -844,12 +854,12 @@ function updateTornadoVisual(t,dt){
     const rad=R0*t.sr[i]*(.6+h*2),pw=Math.pow(h,t.bp),kk=pw*kb;sp[i3]=Math.sin(T0+h*bf)*kk+t.lx*pw+Math.cos(a)*rad;sp[i3+1]=h*H+.5;sp[i3+2]=Math.cos(T1+h*bz)*kk+t.lz*pw+Math.sin(a)*rad}
   t.sgeo.attributes.position.needsUpdate=true;
   for(const L of t.layers){const u=L.m.material.uniforms;
-    u.uTime.value=game.time;u.uGrow.value=t.grow;u.uK.value=kb/(1+1.5*t.out);u.uOut.value=t.out;u.uLag.value.set(t.lx,t.lz);u.uTint.value=t.tint;u.uFlash.value=game.flash;u.uOpacity.value=L.kind==='core'?die:Math.max(die,.0)*(t.dying?die:1);
+    u.uTime.value=game.time;u.uGrow.value=t.grow;u.uK.value=kb/(1+1.5*t.out);u.uBase.value=t.base;u.uFlare.value=t.flare;u.uPow.value=t.pow;u.uBF.value=t.bf;u.uBP.value=t.bp;u.uOut.value=t.out;u.uLag.value.set(t.lx,t.lz);u.uTint.value=t.tint;u.uFlash.value=game.flash;u.uOpacity.value=L.kind==='core'?die:Math.max(die,.0)*(t.dying?die:1);
     if(t.player&&L.kind!=='core')u.uOpacity.value*=.35; // your own tornado: thin out the cloud layers so you can see ahead
     if(L.kind==='core'){u.uR.value=R0*L.rs;u.uY0.value=0;u.uYH.value=H+4}
-    else if(L.kind==='wall'){u.uR.value=t.r;u.uY0.value=H-24;u.uYH.value=28;u.uOpacity.value=Math.min(1,t.age/3)*die}
-    else if(L.kind==='base'){u.uR.value=t.r;u.uY0.value=H+6;u.uOpacity.value=Math.min(1,t.age/3)*die}
-    else{u.uR.value=t.r;u.uY0.value=0;u.uYH.value=H+8;u.uOpacity.value=Math.min(1,t.age/5)*die}
+    else if(L.kind==='wall'){u.uR.value=t.rw;u.uY0.value=H-24;u.uYH.value=28;u.uOpacity.value=Math.min(1,t.age/3)*die}
+    else if(L.kind==='base'){u.uR.value=t.rw;u.uY0.value=H+6;u.uOpacity.value=Math.min(1,t.age/3)*die}
+    else{u.uR.value=t.rw;u.uY0.value=0;u.uYH.value=H+8;u.uOpacity.value=Math.min(1,t.age/5)*die}
   }
   t.mat.color.setRGB(1-t.tint*.2,1-t.tint*.05,1);
   if(t.dying){t.mat.opacity=.75*die;t.smat.opacity=.9*die}
@@ -1268,10 +1278,10 @@ function startRampage(){
   setModeUI();initAudio();clearDynamic();buildWorld(1337);
   if(truck){scene.remove(truck.root,truck.tr);truck=null}
   for(const p of props)if(p.kind==='hq')p.tough=5;
-  Object.assign(R_ST,{level:0,mass:0,boost:100,roarCd:0,guide:null,guideT:0,strongT:0,won:false,carT:0,chaserT:12,toldChasers:false});
+  Object.assign(R_ST,{zoom:0,level:game.rSize==='grow'?0:Math.max(0,RAMP.ladder.indexOf(+game.rSize)),mass:0,boost:100,roarCd:0,guide:null,guideT:0,strongT:0,won:false,carT:0,chaserT:12,toldChasers:false});
   R_ST.townAll=props.filter(p=>p.solid&&p.x>TOWN.x0&&p.x<TOWN.x1&&p.z>TOWN.z0&&p.z<TOWN.z1);
   // touch down in farm country north-west of HQ
-  ME=makeTornado(1,-95,95);ME.player=true;ME.heading=-Math.PI/4;ME.pSpeed=0;R_ST.camYaw=ME.heading;
+  ME=makeTornado(RAMP.ladder[R_ST.level],-95,95);ME.player=true;ME.heading=-Math.PI/4;ME.pSpeed=0;R_ST.camYaw=ME.heading;
   for(let i=0;i<14;i++)spawnCar(true);
   Object.assign(game,{wave:1,score:0,kills:0,dmg:0,queue:[],between:0,storm:0,state:'play'});
   syncP();camPos.set(ME.x-Math.cos(ME.heading)*70,40,ME.z-Math.sin(ME.heading)*70);lookAt.set(ME.x,10,ME.z);
@@ -1283,13 +1293,20 @@ function syncP(){P.x=ME.x;P.z=ME.z;P.h=Math.PI/2-ME.heading} // sounds, minimap 
 function rampEat(p){
   const m=massOf(p);R_ST.mass+=m;game.kills++;game.score+=Math.round(m*10);
   if(p.kind==='chaser'){game.score+=100;toast('GOTCHA!\nStorm chaser sucked up!',1.8,1)}
-  const L=R_ST.level;if(L<RAMP.ladder.length-1&&R_ST.mass>=RAMP.need[L+1])setTimeout(()=>{if(ME&&R_ST.level===L)levelUp()},0);
+  const L=R_ST.level;if(game.rSize==='grow'&&L<RAMP.ladder.length-1&&R_ST.mass>=RAMP.need[L+1])setTimeout(()=>{if(ME&&R_ST.level===L)levelUp()},0);
   if(!R_ST.won&&R_ST.townAll.length&&R_ST.townAll.every(q=>!q.alive||q===p))setTimeout(townFlattened,1800);
+}
+// grow smoothly: the new tornado starts with the old one's shape and colours and eases into its own (see updateTornadoVisual)
+function morphFrom(nm,old){
+  nm.tgt={};for(const k of ['base','flare','pow','bk','bf','bp','H','rw','lag','wisp','dust']){nm.tgt[k]=nm[k];nm[k]=old[k]}
+  nm.layers.forEach((L,i)=>{const u=L.m.material.uniforms,O=old.layers[i],o=O.m.material.uniforms;
+    L.tgt={rs:L.rs,dens:u.uDens.value,wob:u.uWob.value,low:u.uColLow.value.clone(),high:u.uColHigh.value.clone()};
+    if(L.rs)L.rs=O.rs;u.uDens.value=o.uDens.value;u.uWob.value=o.uWob.value;u.uColLow.value.copy(o.uColLow.value);u.uColHigh.value.copy(o.uColHigh.value);L.m.rotation.y=O.m.rotation.y});
 }
 function levelUp(){
   R_ST.level++;const ef=RAMP.ladder[R_ST.level],old=ME;
   // the new, bigger tornado starts at the old one's size (scale = old radius / new radius) and swells up over a couple of seconds
-  const nm=makeTornado(ef,old.x,old.z);nm.player=true;nm.heading=old.heading;nm.pSpeed=old.pSpeed;nm.age=4;nm.lx=old.lx;nm.lz=old.lz;
+  const nm=makeTornado(ef,old.x,old.z,old.seed);morphFrom(nm,old);nm.player=true;nm.heading=old.heading;nm.pSpeed=old.pSpeed;nm.age=4;nm.lx=old.lx;nm.lz=old.lz;
   const sc=clamp(old.r*old.scale/nm.r,.55,1);nm.power=nm.maxPower*(sc-.55)/.45;nm.scale=sc;
   disposeTornado(old);tornados.splice(tornados.indexOf(old),1);ME=nm;
   game.flash=1;SFX.thunder(1);SFX.win();boomShake=Math.max(boomShake,.8);
@@ -1299,7 +1316,7 @@ function levelUp(){
 function townFlattened(){
   if(R_ST.won||game.mode!=='rampage'||game.state!=='play')return;R_ST.won=true;game.state='over';SFX.win();$('toast').classList.remove('show');toastT=0;
   $('overTitle').textContent='TOWN FLATTENED!';$('overStars').textContent='★★★';
-  $('overText').textContent=`You grew to EF${RAMP.ladder[R_ST.level]}, smashed ${game.kills} things and scored ${game.score} points. Keep spinning to wreck the rest of the county!`;
+  $('overText').textContent=`${game.rSize==='grow'?'You grew to':'You stayed'} EF${RAMP.ladder[R_ST.level]}, smashed ${game.kills} things and scored ${game.score} points. Keep spinning to wreck the rest of the county!`;
   $('keepBtn').classList.remove('hidden');$('againBtn').textContent='START OVER';$('menuBtn').textContent='MENU';$('over').classList.remove('hidden');
 }
 // ---- your tornado: tank controls like the truck (up = go, sideways = turn), but it can spin on the spot
@@ -1390,17 +1407,19 @@ function updateChasers(dt){
 }
 function updateRampCamera(dt){
   const t=ME;let dy=t.heading-R_ST.camYaw;dy=Math.atan2(Math.sin(dy),Math.cos(dy));R_ST.camYaw+=dy*(1-Math.exp(-2.2*dt));
-  const fx=Math.cos(R_ST.camYaw),fz=Math.sin(R_ST.camYaw),back=48+t.r*2.1,up=30+t.r*1.1;
+  // from EF4 up, pull way back so you can see how huge you are and more of the county (eases in as you swell)
+  R_ST.zoom=clamp((t.r*t.scale-13)/8,0,1.4);
+  const fx=Math.cos(R_ST.camYaw),fz=Math.sin(R_ST.camYaw),back=48+t.r*2.1+R_ST.zoom*70,up=30+t.r*1.1+R_ST.zoom*45;
   camPos.lerp(new THREE.Vector3(t.x-fx*back,hAt(t.x,t.z)+up,t.z-fz*back),1-Math.exp(-3.5*dt));
   camPos.y=Math.max(camPos.y,hAt(camPos.x,camPos.z)+6);
   const shake=.15+R_ST.level*.04+boomShake;camera.position.set(camPos.x+rand(-shake,shake)*.4,camPos.y+rand(-shake,shake)*.4,camPos.z+rand(-shake,shake)*.4);
   lookAt.lerp(new THREE.Vector3(t.x+fx*(25+t.r),hAt(t.x,t.z)+6,t.z+fz*(25+t.r)),1-Math.exp(-5*dt));camera.lookAt(lookAt);
 }
 function updateRampHUD(){
-  const ef=RAMP.ladder[R_ST.level],L=R_ST.level,last=L>=RAMP.ladder.length-1;
+  const ef=RAMP.ladder[R_ST.level],L=R_ST.level,fixed=game.rSize!=='grow',last=fixed||L>=RAMP.ladder.length-1;
   $('wave').textContent='EF'+ef;$('score').textContent=game.score;$('kills').textContent=game.kills;
   const left=R_ST.townAll.length?R_ST.townAll.filter(p=>p.alive).length/R_ST.townAll.length:0;$('dmgbar').style.width=(left*100)+'%';
-  $('growLbl').textContent=last?'MAXIMUM POWER!':`GROW TO EF${RAMP.ladder[L+1]}`;
+  $('growLbl').textContent=fixed?`STAYING EF${ef}`:last?'MAXIMUM POWER!':`GROW TO EF${RAMP.ladder[L+1]}`;
   $('growbar').style.width=(last?100:clamp((R_ST.mass-RAMP.need[L])/(RAMP.need[L+1]-RAMP.need[L]),0,1)*100)+'%';
   $('boostbar').style.width=R_ST.boost+'%';$('roarbar').style.width=((6-R_ST.roarCd)/6*100)+'%';
   // the compass points at the nearest building you're big enough to smash
@@ -1440,7 +1459,7 @@ function commonUpdate(dt,live){
   
   // storm mood
   let s=0;for(const t of tornados)if(!t.dying){const d=Math.hypot(camera.position.x-t.x,camera.position.z-t.z);s+=t.fx*(.35+.65*clamp(1-d/350,0,1))}game.storm=lerp(game.storm,clamp(s/4,0,1),1-Math.exp(-.5*dt));
-  skyMat.uniforms.uTop.value.copy(SKY_TOP_CALM).lerp(SKY_TOP_STORM,game.storm);skyMat.uniforms.uHor.value.copy(HOR_CALM).lerp(HOR_STORM,game.storm);skyMat.uniforms.uStorm.value=game.storm;skyMat.uniforms.uTime.value=game.time;skyMat.uniforms.uFlash.value=game.flash;scene.fog.color.copy(skyMat.uniforms.uHor.value);scene.background.copy(scene.fog.color);scene.fog.far=400-game.storm*150;scene.fog.near=70-game.storm*30;sky.position.copy(camera.position);updateRain(dt,camera.position.x,camera.position.z);sun.intensity=.65-game.storm*.3;
+  skyMat.uniforms.uTop.value.copy(SKY_TOP_CALM).lerp(SKY_TOP_STORM,game.storm);skyMat.uniforms.uHor.value.copy(HOR_CALM).lerp(HOR_STORM,game.storm);skyMat.uniforms.uStorm.value=game.storm;skyMat.uniforms.uTime.value=game.time;skyMat.uniforms.uFlash.value=game.flash;scene.fog.color.copy(skyMat.uniforms.uHor.value);scene.background.copy(scene.fog.color);const zf=game.mode==='rampage'?(R_ST.zoom||0):0;scene.fog.far=400-game.storm*150+zf*140;scene.fog.near=70-game.storm*30+zf*60;sky.position.copy(camera.position);updateRain(dt,camera.position.x,camera.position.z);sun.intensity=.65-game.storm*.3;
   game.lightT-=dt;if(game.lightT<=0&&tornados.length){lightning();game.lightT=rand(5,13)}
   game.flash=Math.max(0,game.flash-dt*5);hemi.intensity=.8-game.storm*.35+game.flash*2;
   for(let i=bolts.length-1;i>=0;i--){bolts[i].life-=dt;if(bolts[i].life<=0){scene.remove(bolts[i].line);bolts[i].line.geometry.dispose();bolts.splice(i,1)}}
@@ -1532,6 +1551,7 @@ for(const key of Object.keys(VEH)){const v=VEH[key];const b=document.createEleme
   const labels=['SPEED','ARMOR','GRIP','TANK'];
   b.innerHTML=`<div class="vn">${v.name}</div><div class="vd">${v.desc}</div>`+labels.map((l,i)=>`<div class="stat"><span>${l}</span><div class="bar"><i style="width:${v.stats[i]*20}%"></i></div></div>`).join('');
   b.onclick=()=>{game.veh=key;vehEl.querySelectorAll('.veh').forEach(x=>x.classList.toggle('sel',x.dataset.v===key))};vehEl.appendChild(b)}
+document.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{game.rSize=b.dataset.s;document.querySelectorAll('[data-s]').forEach(x=>x.classList.toggle('sel',x===b))});
 document.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{game.diff=b.dataset.d;document.querySelectorAll('[data-d]').forEach(x=>x.classList.toggle('sel',x===b))});
 document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{game.mode=b.dataset.m;document.querySelectorAll('[data-m]').forEach(x=>x.classList.toggle('sel',x===b));
   $('menu').classList.toggle('rampage',game.mode==='rampage');$('startBtn').textContent=game.mode==='rampage'?'START RAMPAGE':'START CHASING'});
