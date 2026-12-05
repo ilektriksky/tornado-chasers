@@ -702,7 +702,7 @@ float vnoise(vec3 x){vec3 i=floor(x);vec3 f=fract(x);f=f*f*(3.0-2.0*f);
 float fbm(vec3 p){float v=0.,a=.5;for(int i=0;i<4;i++){v+=a*vnoise(p);p=p*2.07+vec3(1.7,9.2,3.1);a*=.5;}return v;}
 `;
 const STORM_VERT=`
-uniform float uTime,uSeed,uR,uBase,uFlare,uPow,uBF,uBP,uK,uKind,uY0,uYH,uWob;
+uniform float uTime,uSeed,uBS,uR,uBase,uFlare,uPow,uBF,uBP,uK,uKind,uY0,uYH,uWob; uniform vec2 uLag;
 varying vec2 vA; varying vec3 vN; varying vec3 vWP;
 #include <fog_pars_vertex>
 void main(){
@@ -713,9 +713,9 @@ void main(){
   else { r=uR*14.0*h; bh=1.0; }
   float wob=1.0+uWob*(sin(a*3.0+uTime*2.3+h*9.0)*0.07+sin(a*5.0-uTime*3.1+h*17.0)*0.045+sin(a*2.0+uTime*1.1-h*4.0)*0.05);
   r*=wob;
-  float k=pow(bh,uBP)*uK;
+  float pw=pow(bh,uBP),k=pw*uK;
   float y=(uKind>2.5)?uY0-(1.0-h)*4.0:uY0+h*uYH;
-  vec3 p=vec3(cos(a)*r+sin(uTime*0.55+uSeed+bh*uBF)*k, y, sin(a)*r+cos(uTime*0.45+uSeed*1.3+bh*uBF*0.833)*k);
+  vec3 p=vec3(cos(a)*r+sin(uTime*0.55+uBS+bh*uBF)*k+uLag.x*pw, y, sin(a)*r+cos(uTime*0.45+uBS*1.3+bh*uBF*0.833)*k+uLag.y*pw);
   vA=vec2(a,h); vN=vec3(cos(a),0.0,sin(a));
   vec4 wp=modelMatrix*vec4(p,1.0); vWP=wp.xyz;
   vec4 mvPosition=viewMatrix*wp; gl_Position=projectionMatrix*mvPosition;
@@ -766,7 +766,7 @@ const RAIN_GEO=(()=>{const g=new THREE.CylinderGeometry(1,1,1,48,8,true,0,Math.P
 const SUN_DIR=new THREE.Vector3(60,100,40).normalize();
 function stormMat(kind,o){
   return new THREE.ShaderMaterial({uniforms:THREE.UniformsUtils.merge([THREE.UniformsLib.fog,{
-    uTime:{value:0},uSeed:{value:o.seed},uR:{value:1},uBase:{value:o.base||.3},uFlare:{value:o.flare??1.05},uPow:{value:o.pow??1.6},uBF:{value:o.bf??2.4},uBP:{value:o.bp??2},uK:{value:0},uKind:{value:kind},
+    uTime:{value:0},uSeed:{value:o.seed},uBS:{value:o.bs},uLag:{value:new THREE.Vector2()},uR:{value:1},uBase:{value:o.base||.3},uFlare:{value:o.flare??1.05},uPow:{value:o.pow??1.6},uBF:{value:o.bf??2.4},uBP:{value:o.bp??2},uK:{value:0},uKind:{value:kind},
     uY0:{value:0},uYH:{value:1},uWob:{value:o.wob??1},uGrow:{value:0},uOpacity:{value:1},uSpin:{value:o.spin||2.2},uTint:{value:0},
     uDens:{value:o.dens??1},uFlash:{value:0},uLight:{value:SUN_DIR},uColLow:{value:new THREE.Color(o.low||0x4a4038)},uColHigh:{value:new THREE.Color(o.high||0x6c7178)}}]),
     vertexShader:STORM_VERT,fragmentShader:STORM_FRAG,transparent:true,depthWrite:false,side:THREE.DoubleSide,fog:true});
@@ -779,7 +779,9 @@ function makeTornado(ef,x,z){
     age:0,grow:0,scale:1,maxPower:mega?90:20+ef*15,scan:0,scanDone:false,dying:false,dieT:0,target:null,targetT:0,scarAcc:0,tint:0,
     base:.2+vis*.075,flare:1.05,pow:1.6,bk:1.4,bf:2.4,bp:2};
   // EF1-2 are long, thin, snaking rope tornadoes (a 6-year-old's request): narrow tube, small cone at the top, big S-bend
-  if(!mega&&ef<=2){t.rope=true;t.H=135+ef*12;t.base=.16+ef*.03;t.flare=1.5;t.pow=5;t.bk=2.6+ef*.3;t.bf=4.6;t.bp=1.3}
+  if(!mega&&ef<=2){t.rope=true;t.H=135+ef*12;t.flare=1.5;t.pow=5;
+    if(ef===1){t.base=.1;t.bk=5.5;t.bf=3.4;t.bp=1.1}else{t.base=.5;t.pow=3;t.flare=1.3;t.bk=3.2;t.bf=3.8;t.bp=1.25}}
+  t.lx=0;t.lz=0;t.lag=t.rope?2.6:1.2; // the top drifts behind the base when it moves (seconds of travel)
   ef=vis; // the rest of this function only uses ef for looks
   t.power=t.maxPower;
   // dust / debris cloud and outer wisps (soft sprites)
@@ -801,9 +803,9 @@ function makeTornado(ef,x,z){
   t.smat=new THREE.PointsMaterial({size:1.1,map:sparkTex,color:0x221d18,transparent:true,opacity:.85,depthWrite:false});
   t.specks=new THREE.Points(t.sgeo,t.smat);t.specks.frustumCulled=false;
   // shader layers
-  const s=t.seed,sh={flare:t.flare,pow:t.pow,bf:t.bf,bp:t.bp};
+  const s=t.seed,sh={flare:t.flare,pow:t.pow,bf:t.bf,bp:t.bp,bs:s};
   t.layers=[
-    {m:new THREE.Mesh(STORM_GEO,stormMat(0,{...sh,seed:s,base:t.base,dens:t.rope?1.6:1.0,spin:2.6,low:t.mega?0x3a1f4a:t.rope?0x473d34:0x40362d,high:t.mega?0x6a4a8c:t.rope?0x4c5259:0x5d636b,wob:t.rope?.5:1})),kind:'core',rs:.82},
+    {m:new THREE.Mesh(STORM_GEO,stormMat(0,{...sh,seed:s,base:t.base,dens:t.rope?1.6:1.0,spin:2.6,low:t.mega?0x3a1f4a:t.rope?(ef===1?0x857a6e:0x473d34):0x40362d,high:t.mega?0x6a4a8c:t.rope?(ef===1?0xe2e6ea:0x4c5259):0x5d636b,wob:t.rope?.5:1})),kind:'core',rs:.82},
     {m:new THREE.Mesh(STORM_GEO,stormMat(0,{...sh,seed:s+7,base:t.base,dens:t.rope?.3:.55,spin:2.0,low:t.mega?0x52305e:0x5a4c3e,high:t.mega?0x8a6aa8:0x7d838a,wob:t.rope?.8:1.6})),kind:'core',rs:t.rope?1.35:1.12},
     {m:new THREE.Mesh(STORM_GEO,stormMat(1,{...sh,seed:s+3,dens:.95,spin:.35,high:0x3e444c})),kind:'wall'},
     {m:new THREE.Mesh(STORM_GEO,stormMat(3,{...sh,seed:s+5,dens:.95,spin:.12,high:0x343a41,wob:.4})),kind:'base'},
@@ -815,29 +817,32 @@ function makeTornado(ef,x,z){
   tornados.push(t);return t;
 }
 function disposeTornado(t){scene.remove(t.group);t.geo.dispose();t.mat.dispose();t.sgeo.dispose();t.smat.dispose();for(const L of t.layers)L.m.material.dispose()}
-function bendAt(t,h){const k=Math.pow(h,t.bp)*t.r*t.bk*t.scale;return [Math.sin(game.time*.55+t.seed+h*t.bf)*k,Math.cos(game.time*.45+t.seed*1.3+h*t.bf*.833)*k]} // keep in step with STORM_VERT
+function bendAt(t,h){const pw=Math.pow(h,t.bp),k=pw*t.r*t.bk*t.scale;return [Math.sin(game.time*.55+t.seed+h*t.bf)*k+t.lx*pw,Math.cos(game.time*.45+t.seed*1.3+h*t.bf*.833)*k+t.lz*pw]} // keep in step with STORM_VERT
 function coreR(t){return t.r*t.scale*Math.max(t.grow,.001)}
 function updateTornadoVisual(t,dt){
   const die=t.dying?Math.max(0,1-t.dieT/2.8):1;
   const sc=t.scale*(t.dying?.4+.6*die:1),R0=t.r*sc,H=t.H,kb=t.r*t.bk*t.scale,T0=game.time*.55+t.seed,T1=game.time*.45+t.seed*1.3;
+  if(dt>0&&t.px!==undefined){const m=t.H*.7;let ax=-(t.x-t.px)/dt*t.lag,az=-(t.z-t.pz)/dt*t.lag;const d=Math.hypot(ax,az);if(d>m){ax*=m/d;az*=m/d}
+    const e=1-Math.exp(-1.2*dt);t.lx+=(ax-t.lx)*e;t.lz+=(az-t.lz)*e}
+  t.px=t.x;t.pz=t.z;
   const prof=h=>R0*(t.base+t.flare*Math.pow(h,t.pow)),bf=t.bf,bz=t.bf*.833;
   const p=t.pos,n=t.n,cut=1-t.grow;
   for(let i=0;i<n;i++){
     const i3=i*3;
     if(t.type[i]===0){let h=t.hh[i]+dt*t.sp[i]*.12;if(h>1)h-=1;t.hh[i]=h;const a=(t.aa[i]+=dt*t.sp[i]*(3.2-h*1.8));
       if(h<cut||h>.92||t.rope){p[i3+1]=-999;continue} // ropes are a clean tube: no puffy wisps
-      const rad=prof(h)*t.jj[i],kk=Math.pow(h,t.bp)*kb;p[i3]=Math.sin(T0+h*bf)*kk+Math.cos(a)*rad;p[i3+1]=h*H;p[i3+2]=Math.cos(T1+h*bz)*kk+Math.sin(a)*rad;
+      const rad=prof(h)*t.jj[i],pw=Math.pow(h,t.bp),kk=pw*kb;p[i3]=Math.sin(T0+h*bf)*kk+t.lx*pw+Math.cos(a)*rad;p[i3+1]=h*H;p[i3+2]=Math.cos(T1+h*bz)*kk+t.lz*pw+Math.sin(a)*rad;
     }else{let h=t.hh[i]+dt*t.sp[i]*.03;if(h>.16)h-=.16;t.hh[i]=h;const a=(t.aa[i]+=dt*t.sp[i]*(2.6-h*4));
       if(t.grow<.85||(t.dying&&t.dieT>1.4)){p[i3+1]=-999;continue}
-      const rad=R0*t.jj[i]*(.75+h*5)*(t.rope?.55:1);p[i3]=Math.cos(a)*rad;p[i3+1]=h*H*.55+1;p[i3+2]=Math.sin(a)*rad}
+      const rad=R0*t.jj[i]*(.75+h*5)*(t.rope&&t.ef===1?.55:1);p[i3]=Math.cos(a)*rad;p[i3+1]=h*H*.55+1;p[i3+2]=Math.sin(a)*rad}
   }
   t.geo.attributes.position.needsUpdate=true;
   const sp=t.spos;
   for(let i=0;i<t.ns;i++){const i3=i*3;if(t.grow<.85||t.dying){sp[i3+1]=-999;continue}const a=(t.sa[i]+=dt*t.ssp[i]*(1.4-t.sh[i]));let h=t.sh[i]+dt*.04;if(h>.55)h=0;t.sh[i]=h;
-    const rad=R0*t.sr[i]*(.6+h*2),kk=Math.pow(h,t.bp)*kb;sp[i3]=Math.sin(T0+h*bf)*kk+Math.cos(a)*rad;sp[i3+1]=h*H+.5;sp[i3+2]=Math.cos(T1+h*bz)*kk+Math.sin(a)*rad}
+    const rad=R0*t.sr[i]*(.6+h*2),pw=Math.pow(h,t.bp),kk=pw*kb;sp[i3]=Math.sin(T0+h*bf)*kk+t.lx*pw+Math.cos(a)*rad;sp[i3+1]=h*H+.5;sp[i3+2]=Math.cos(T1+h*bz)*kk+t.lz*pw+Math.sin(a)*rad}
   t.sgeo.attributes.position.needsUpdate=true;
   for(const L of t.layers){const u=L.m.material.uniforms;
-    u.uTime.value=game.time;u.uGrow.value=t.grow;u.uK.value=kb;u.uTint.value=t.tint;u.uFlash.value=game.flash;u.uOpacity.value=L.kind==='core'?die:Math.max(die,.0)*(t.dying?die:1);
+    u.uTime.value=game.time;u.uGrow.value=t.grow;u.uK.value=kb;u.uLag.value.set(t.lx,t.lz);u.uTint.value=t.tint;u.uFlash.value=game.flash;u.uOpacity.value=L.kind==='core'?die:Math.max(die,.0)*(t.dying?die:1);
     if(t.player&&L.kind!=='core')u.uOpacity.value*=.35; // your own tornado: thin out the cloud layers so you can see ahead
     if(L.kind==='core'){u.uR.value=R0*L.rs;u.uY0.value=0;u.uYH.value=H+4}
     else if(L.kind==='wall'){u.uR.value=t.r;u.uY0.value=H-14;u.uYH.value=18;u.uOpacity.value=Math.min(1,t.age/3)*die}
@@ -1282,7 +1287,7 @@ function rampEat(p){
 function levelUp(){
   R_ST.level++;const ef=RAMP.ladder[R_ST.level],old=ME;
   // the new, bigger tornado starts at the old one's size (scale = old radius / new radius) and swells up over a couple of seconds
-  const nm=makeTornado(ef,old.x,old.z);nm.player=true;nm.heading=old.heading;nm.pSpeed=old.pSpeed;nm.age=4;
+  const nm=makeTornado(ef,old.x,old.z);nm.player=true;nm.heading=old.heading;nm.pSpeed=old.pSpeed;nm.age=4;nm.lx=old.lx;nm.lz=old.lz;
   const sc=clamp(old.r*old.scale/nm.r,.55,1);nm.power=nm.maxPower*(sc-.55)/.45;nm.scale=sc;
   disposeTornado(old);tornados.splice(tornados.indexOf(old),1);ME=nm;
   game.flash=1;SFX.thunder(1);SFX.win();boomShake=Math.max(boomShake,.8);
