@@ -792,6 +792,7 @@ function makeTornado(ef,x,z,seed){
     if(ef===1){t.base=.1;t.bk=5.5;t.bf=3.4;t.bp=1.1}else{t.base=.3;t.pow=3.5;t.flare=1.3;t.bk=3.2;t.bf=3.8;t.bp=1.25}}
   t.rw=t.r;t.wisp=t.rope?0:1;t.dust=t.rope&&ef===1?.55:1;
   t.lx=0;t.lz=0;t.lag=t.rope?2.6:1.2; // the top drifts behind the base when it moves (seconds of travel)
+  if(mega)t.base=1.15; // a fat EF10 (asked for by Bridger); the hit zone is unchanged
   ef=vis; // the rest of this function only uses ef for looks
   t.power=t.maxPower;
   // dust / debris cloud and outer wisps (soft sprites)
@@ -918,15 +919,27 @@ function updateTornados(dt,live){
   }
 }
 const chunkGeo=BOX;
+const JAGGED=(()=>{const out=[];
+  for(let k=0;k<6;k++){const sh=new THREE.Shape(),n=6+Math.floor(Math.random()*4);
+    for(let i=0;i<n;i++){const a=i/n*6.283+rand(-.25,.25),r=rand(.45,1.1)*(i%2?.7:1);const x=Math.cos(a)*r*1.3,y=Math.sin(a)*r;i?sh.lineTo(x,y):sh.moveTo(x,y)}
+    const geo=new THREE.ExtrudeGeometry(sh,{depth:rand(.18,.35),bevelEnabled:false});geo.center();out.push(geo)}
+  for(let k=0;k<3;k++){const geo=new THREE.IcosahedronGeometry(.8,0),pa=geo.attributes.position;
+    for(let i=0;i<pa.count;i++)pa.setXYZ(i,pa.getX(i)*rand(.6,1.4),pa.getY(i)*rand(.5,1.1),pa.getZ(i)*rand(.6,1.4));geo.computeVertexNormals();out.push(geo)}
+  return out})();
+// the building's own materials, so its chunks look like bits of it
+function propMats(p){const ms=[];p.obj.traverse(c=>{if(c.isMesh)for(const m of [].concat(c.material))if(m&&!m.transparent&&ms.length<12)ms.push(m)});return ms.length?ms:[p.mat||M(0x888888)]}
 function capture(p,t,live){
   p.alive=false;
   if(t.player)rampEat(p);
   if(p.kind==='gas'){explodeGas(p,t,live);return}
   if(p.animal||['tree','hay','pole','fence','tractor','pickup','windmill','car','chaser'].includes(p.kind)){p.inAir=true;addDebris(p.obj,t,p)}
   else{
-    worldGrp.remove(p.obj);
-    const n=p.kind==='shop'&&p.r>8?12:8;
-    for(let i=0;i<n;i++){const m=new THREE.Mesh(chunkGeo,p.mat||M(0x888888));const s=rand(.8,2.6);m.scale.set(s,rand(.5,2),rand(.8,2.4));m.castShadow=true;m.position.set(p.x+rand(-p.r,p.r)*.6,rand(.5,p.h),p.z+rand(-p.r,p.r)*.6);worldGrp.add(m);addDebris(m,t,null)}
+    // break apart into big jagged chunks (sized to the building) that swirl around the tornado before flying off
+    const mats=propMats(p);worldGrp.remove(p.obj);
+    const n=clamp(Math.round(p.r*1.8),8,20),big=clamp(p.r*.32,1.4,5),y0=hAt(p.x,p.z);
+    for(let i=0;i<n;i++){const m=new THREE.Mesh(JAGGED[Math.floor(Math.random()*JAGGED.length)],mats[Math.floor(Math.random()*mats.length)]);
+      m.scale.setScalar(big*rand(.6,1.3));m.rotation.set(rand(0,6.28),rand(0,6.28),rand(0,6.28));m.castShadow=true;
+      m.position.set(p.x+rand(-p.r,p.r)*.6,y0+rand(.5,p.h),p.z+rand(-p.r,p.r)*.6);worldGrp.add(m);addDebris(m,t,null,true)}
     g.fillStyle='#5b5145';g.beginPath();g.arc(toC(p.x),toC(p.z),sC(p.r*.9),0,6.283);g.fill();
     for(let i=0;i<10;i++){g.fillStyle=Math.random()<.5?'#6e655a':'#4a4038';g.fillRect(toC(p.x+rand(-p.r,p.r)),toC(p.z+rand(-p.r,p.r)),sC(rand(1,3)),sC(rand(1,3)))}
     groundDirty=true;
@@ -964,10 +977,10 @@ function updateFire(dt){
       else{m.scale.setScalar(2+f.grow*Math.sqrt(k));m.position.y+=f.rise*dt;m.material.opacity=.6*Math.min(1,k*6)*(1-k)}}
     if(f.t>f.life){if(f.m){scene.remove(f.m);f.m.material.dispose()}fireFx.splice(i,1)}}
 }
-function addDebris(obj,t,prop){
+function addDebris(obj,t,prop,swirl){
   const dx=obj.position.x-t.x,dz=obj.position.z-t.z;
-  debris.push({obj,t,prop,state:'orbit',ang:Math.atan2(dz,dx),rad:Math.hypot(dx,dz),y:obj.position.y,spd:rand(1.8,3.2),climb:rand(7,16),throwY:rand(15,t.H*.55),
-    sx:rand(-4,4),sy:rand(-4,4),sz:rand(-4,4),vx:0,vy:0,vz:0,life:0,base:prop?0:obj.scale.y/2});
+  debris.push({obj,t,prop,state:'orbit',ang:Math.atan2(dz,dx),rad:Math.hypot(dx,dz),y:obj.position.y,spd:swirl?rand(1.3,2.2):rand(1.8,3.2),climb:swirl?rand(3,7):rand(7,16),throwY:swirl?rand(t.H*.35,t.H*.8):rand(15,t.H*.55),
+    sx:rand(-4,4)*(swirl?.5:1),sy:rand(-4,4)*(swirl?.5:1),sz:rand(-4,4)*(swirl?.5:1),swirl,vx:0,vy:0,vz:0,life:0,base:prop?0:swirl?obj.scale.y*.2:obj.scale.y/2});
   if(debris.length>280){const idx=debris.findIndex(d=>d.state==='landed');if(idx>=0){worldGrp.remove(debris[idx].obj);debris.splice(idx,1)}}
 }
 function updateDebris(dt){
@@ -977,7 +990,7 @@ function updateDebris(dt){
       if(t.dying||!tornados.includes(t)||d.y>d.throwY){
         const tx=-Math.sin(d.ang),tz=Math.cos(d.ang),ox=Math.cos(d.ang),oz=Math.sin(d.ang),v=d.rad*d.spd*1.1;
         d.vx=tx*v+ox*rand(4,12);d.vz=tz*v+oz*rand(4,12);d.vy=rand(0,8);d.state='fly';continue}
-      d.ang+=d.spd*dt*1.3;const target=t.r*t.scale*(.5+d.y/t.H*1.5);d.rad=lerp(d.rad,target,1-Math.exp(-2*dt));d.y+=d.climb*dt;
+      d.ang+=d.spd*dt*1.3;const target=t.r*t.scale*(.5+d.y/t.H*1.5)*(d.swirl?1.25:1);d.rad=lerp(d.rad,target,1-Math.exp(-2*dt));d.y+=d.climb*dt;
       const [bx,bz]=bendAt(t,d.y/t.H);o.position.set(t.x+bx+Math.cos(d.ang)*d.rad,d.y,t.z+bz+Math.sin(d.ang)*d.rad);
       o.rotation.x+=d.sx*dt;o.rotation.y+=d.sy*dt;o.rotation.z+=d.sz*dt;
     }else if(d.state==='fly'){
@@ -988,7 +1001,7 @@ function updateDebris(dt){
         if(d.prop&&d.prop.animal){const c=d.prop;o.rotation.set(0,Math.random()*6.28,0);c.x=o.position.x;c.z=o.position.z;c.home={x:c.x,z:c.z};c.alive=true;c.inAir=false;debris.splice(i,1);if(game.state==='play'&&Math.hypot(c.x-P.x,c.z-P.z)<60)SFX[c.kind==='pig'?'oink':c.kind==='horse'?'neigh':'moo']();continue}
         d.state='landed';d.life=0;
         if(d.prop){o.rotation.set(Math.PI/2,Math.random()*6.28,0);o.rotation.order='YXZ';o.position.y=hAt(o.position.x,o.position.z)+(d.prop.kind==='tree'?.4:0)}
-        else{o.rotation.set(0,o.rotation.y,0)}
+        else{o.rotation.set(d.swirl?Math.PI/2+rand(-.2,.2):0,o.rotation.y,0)} // jagged slabs land lying flat
         if(d.prop){d.prop.x=o.position.x;d.prop.z=o.position.z}
       }
     }else{d.life+=dt;if(d.life>16)o.position.y-=dt*.6;if(d.prop&&d.prop.animal)o.position.y=hAt(o.position.x,o.position.z);if(d.life>20){worldGrp.remove(o);debris.splice(i,1)}}
