@@ -940,10 +940,10 @@ function updateTornadoVisual(t,dt){
     }else if(t.type[i]===2){let r=t.hh[i]-dt*t.sp[i]*.2;if(r<0){r+=1;t.aa[i]=Math.random()*6.283}t.hh[i]=r;const a=(t.aa[i]+=dt*t.sp[i]*(.4+2.2*(1-r)*(1-r)));
       if(t.grow<.85||t.dying){p[i3+1]=-999;continue}
       const rad=R0*(.7+r*5)*t.dust;p[i3]=Math.cos(a)*rad;p[i3+1]=.4+(1-r)*(1-r)*R0*.6;p[i3+2]=Math.sin(a)*rad;
-    }else if(t.type[i]===3){let h=t.hh[i]+dt*t.sp[i]*.3;if(h>1)h-=1;t.hh[i]=h;const a=(t.aa[i]+=dt*t.sp[i]*9),k=t.jj[i];
+    }else if(t.type[i]===3){let h=t.hh[i]+dt*t.sp[i]*.3;if(h>1)h-=1;t.hh[i]=h;const a=(t.aa[i]+=dt*t.sp[i]*4),k=t.jj[i];
       if(t.grow<.85||t.dying){p[i3+1]=-999;continue}
-      const ca=game.time*1.6+k*1.571+t.seed,cr=R0*(.9+.25*Math.sin(game.time*.7+k*2)),rad=R0*.1*(.4+h*1.5);
-      p[i3]=Math.cos(ca)*cr+Math.cos(a)*rad;p[i3+1]=h*R0*2.2;p[i3+2]=Math.sin(ca)*cr+Math.sin(a)*rad;
+      const ca=game.time*1.3+k*1.571+t.seed-h*.8,cr=R0*(1.15+.3*Math.sin(game.time*.7+k*2)),rad=R0*.35*(.35+h); // low, wide swirls that trail round the base
+      p[i3]=Math.cos(ca)*cr+Math.cos(a)*rad;p[i3+1]=.5+h*R0*.7;p[i3+2]=Math.sin(ca)*cr+Math.sin(a)*rad;
     }else{let h=t.hh[i]+dt*t.sp[i]*.03;if(h>.16)h-=.16;t.hh[i]=h;const a=(t.aa[i]+=dt*t.sp[i]*(2.6-h*4));
       if(t.grow<.85||(t.dying&&t.dieT>1.4)){p[i3+1]=-999;continue}
       const rad=R0*t.jj[i]*(.75+h*5)*t.dust;p[i3]=Math.cos(a)*rad;p[i3+1]=h*H*.55+1;p[i3+2]=Math.sin(a)*rad}
