@@ -177,6 +177,11 @@ body.touch #rbl .lbl{font-size:10px}
       <button class="diff sel" type="button" data-d="rookie"><b>ROOKIE</b><span>Slow storms, tough truck, no game over. Great for little chasers.</span></button>
       <button class="diff" type="button" data-d="pro"><b>PRO</b><span>Faster, meaner storms. Lose if the town gets wrecked.</span></button>
     </div>
+    <h2>DAY OR NIGHT?</h2>
+    <div class="diffs">
+      <button class="diff sel" type="button" data-n="day"><b>DAY</b><span>A dark, stormy afternoon.</span></button>
+      <button class="diff" type="button" data-n="night"><b>NIGHT</b><span>Pitch black! Street lights, headlights and giant lightning flashes.</span></button>
+    </div>
     <h2>GRAPHICS</h2>
     <div class="diffs">
       <button class="diff" type="button" data-q="high"><b>FANCY</b><span>Grass, glow and sharp shadows. Best on computers.</span></button>
@@ -347,10 +352,15 @@ const GROUND_DETAIL=`{
 }`;
 const groundTex=new THREE.CanvasTexture(gc); groundTex.anisotropy=renderer.capabilities.getMaxAnisotropy();
 const groundMat=new THREE.MeshLambertMaterial({map:groundTex});
-const GU={uTime:{value:0},uWet:{value:0},uSkyCol:{value:new THREE.Color()},uWind:{value:0}};
+const GU={uTime:{value:0},uWet:{value:0},uSkyCol:{value:new THREE.Color()},uWind:{value:0},uHead:{value:new THREE.Vector4()},uHeadOn:{value:0}};
+// your truck's headlights at night: a cone on the ground ahead (xy = lamp spot, zw = heading), lit per pixel so it follows the hills
+const HEAD_GLSL=`uniform vec4 uHead;uniform float uHeadOn;
+float headLight(vec2 w){vec2 d=w-uHead.xy;float l=length(d);if(uHeadOn<0.01||l>55.0)return 0.0;float a=dot(d,uHead.zw)/max(l,0.01);
+  return uHeadOn*smoothstep(0.8,0.97,a)*(1.0-smoothstep(10.0,52.0,l))*smoothstep(0.0,3.0,l)*2.2+uHeadOn*0.5*(1.0-smoothstep(2.0,7.0,l));}`;
 groundMat.onBeforeCompile=sh=>{Object.assign(sh.uniforms,GU);
   sh.vertexShader='varying vec3 vGW;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvGW=(modelMatrix*vec4(transformed,1.0)).xyz;');
-  sh.fragmentShader='varying vec3 vGW;uniform float uTime,uWet;uniform vec3 uSkyCol;\n'+FIELD_GLSL+sh.fragmentShader.replace('#include <map_fragment>','#include <map_fragment>\n'+GROUND_DETAIL)};
+  sh.fragmentShader='varying vec3 vGW;uniform float uTime,uWet;uniform vec3 uSkyCol;\n'+FIELD_GLSL+HEAD_GLSL+sh.fragmentShader.replace('#include <map_fragment>','#include <map_fragment>\n'+GROUND_DETAIL)
+    .replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance+=diffuseColor.rgb*vec3(1.0,0.95,0.82)*headLight(vGW.xz);')};
 const ground=new THREE.Mesh(new THREE.PlaneGeometry(WORLD,WORLD),groundMat);
 ground.rotation.x=-Math.PI/2; ground.receiveShadow=true; scene.add(ground);
 // grass beyond the county edge: a square ring with a hole for the county, so it can't cover valleys that dip below y=0
@@ -365,9 +375,9 @@ clouds.rotation.x=Math.PI/2; clouds.position.y=175;
 
 const NOISE_SKY=`float hash3(vec3 p){p=fract(p*0.3183099+.1);p*=17.0;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}float vnoise(vec3 x){vec3 i=floor(x);vec3 f=fract(x);f=f*f*(3.0-2.0*f);return mix(mix(mix(hash3(i),hash3(i+vec3(1,0,0)),f.x),mix(hash3(i+vec3(0,1,0)),hash3(i+vec3(1,1,0)),f.x),f.y),mix(mix(hash3(i+vec3(0,0,1)),hash3(i+vec3(1,0,1)),f.x),mix(hash3(i+vec3(0,1,1)),hash3(i+vec3(1,1,1)),f.x),f.y),f.z);}float fbm(vec3 p){float v=0.,a=.5;for(int i=0;i<5;i++){v+=a*vnoise(p);p=p*2.07+vec3(1.7,9.2,3.1);a*=.5;}return v;}`;
 // sky dome: dark storm overhead, pale band low on the horizon
-const skyMat=new THREE.ShaderMaterial({uniforms:{uTime:{value:0},uTop:{value:new THREE.Color(0x5d6873)},uHor:{value:new THREE.Color(0xa3adb5)},uGlow:{value:new THREE.Color(0xcfc7a8)},uStorm:{value:0},uFlash:{value:0},uSky:{value:null},uHasSky:{value:0}},
+const skyMat=new THREE.ShaderMaterial({uniforms:{uTime:{value:0},uTop:{value:new THREE.Color(0x5d6873)},uHor:{value:new THREE.Color(0xa3adb5)},uGlow:{value:new THREE.Color(0xcfc7a8)},uStorm:{value:0},uFlash:{value:0},uNight:{value:0},uSky:{value:null},uHasSky:{value:0}},
   vertexShader:'varying vec3 vD;void main(){vD=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
-  fragmentShader:'uniform vec3 uTop,uHor,uGlow;uniform float uStorm,uFlash,uTime,uHasSky;uniform sampler2D uSky;varying vec3 vD;'+NOISE_SKY+'void main(){float y=vD.y;vec3 c=mix(uHor,uTop,smoothstep(-0.02,0.45,y));if(uHasSky>0.5){vec3 p=texture2D(uSky,vec2(atan(vD.z,vD.x)/6.2832+0.5+uTime*0.0015,asin(clamp(y,-1.0,1.0))/3.14159+0.5)).rgb;c=mix(c,p*(1.0-0.5*uStorm)*mix(vec3(1.0),vec3(0.92,1.0,0.95),uStorm),smoothstep(0.0,0.1,y));}else if(y>0.0){vec2 q=vD.xz/(y+0.12)*1.6+vec2(uTime*0.015,uTime*0.008);float n=fbm(vec3(q,uTime*0.01));float m=smoothstep(0.0,0.25,y);c=mix(c,c*(0.55+0.7*n),m*0.8);}float gap=smoothstep(-0.04,0.0,y)*(1.0-smoothstep(0.02,0.17,y));c=mix(c,uGlow*(1.05-uStorm*0.1),gap*(0.75-0.4*uHasSky));c+=uGlow*0.14*exp(-abs(y-0.015)*30.0);c+=uFlash*0.5;gl_FragColor=vec4(c,1.0);}',
+  fragmentShader:'uniform vec3 uTop,uHor,uGlow;uniform float uStorm,uFlash,uTime,uHasSky,uNight;uniform sampler2D uSky;varying vec3 vD;'+NOISE_SKY+'void main(){float y=vD.y;vec3 c=mix(uHor,uTop,smoothstep(-0.02,0.45,y));if(uHasSky>0.5){vec3 p=texture2D(uSky,vec2(atan(vD.z,vD.x)/6.2832+0.5+uTime*0.0015,asin(clamp(y,-1.0,1.0))/3.14159+0.5)).rgb;c=mix(c,p*(1.0-0.5*uStorm)*mix(vec3(1.0),vec3(0.92,1.0,0.95),uStorm),smoothstep(0.0,0.1,y));}else if(y>0.0){vec2 q=vD.xz/(y+0.12)*1.6+vec2(uTime*0.015,uTime*0.008);float n=fbm(vec3(q,uTime*0.01));float m=smoothstep(0.0,0.25,y);c=mix(c,c*(0.55+0.7*n),m*0.8);}float gap=smoothstep(-0.04,0.0,y)*(1.0-smoothstep(0.02,0.17,y));c=mix(c,uGlow*(1.05-uStorm*0.1),gap*(0.75-0.4*uHasSky));c+=uGlow*0.14*exp(-abs(y-0.015)*30.0);c*=1.0-0.93*uNight;c+=uFlash*mix(vec3(0.5),vec3(0.42,0.45,0.6),uNight);gl_FragColor=vec4(c,1.0);}',
   side:THREE.BackSide,depthWrite:false,fog:false});
 // photo sky (Poly Haven "Overcast Soil (Pure Sky)", CC0); the drawn sky stays if it can't load (e.g. file://)
 new THREE.TextureLoader().load('textures/sky.jpg',tx=>{tx.generateMipmaps=false;tx.minFilter=THREE.LinearFilter;skyMat.uniforms.uSky.value=tx;skyMat.uniforms.uHasSky.value=1});
@@ -381,7 +391,7 @@ const rainMat=new THREE.LineBasicMaterial({color:0xaeb9c4,transparent:true,opaci
 const rain=new THREE.LineSegments(rainGeo,rainMat);rain.frustumCulled=false;scene.add(rain);let rainLevel=0;
 function updateRain(dt,cx,cz){
   let target=game.storm*.25;for(const t of tornados){if(t.dying)continue;const d=Math.hypot(cx-t.x,cz-t.z);target=Math.max(target,clamp(1-d/(t.r*14),0,1))}
-  rainLevel=lerp(rainLevel,target,1-Math.exp(-1.5*dt));rainMat.opacity=rainLevel*.55;rain.visible=rainLevel>.02;if(!rain.visible)return;
+  rainLevel=lerp(rainLevel,target,1-Math.exp(-1.5*dt));rainMat.opacity=rainLevel*.55;rainMat.color.setHex(0xaeb9c4).multiplyScalar(game.night?.25+game.flash*1.2:1);rain.visible=rainLevel>.02;if(!rain.visible)return;
   rain.position.set(cx,0,cz);
   for(let i=0;i<RN;i++){const o=i*6;const dy=rainV[i]*dt;rainPos[o+1]-=dy;rainPos[o+4]-=dy;rainPos[o]-=dy*.25;rainPos[o+3]-=dy*.25;
     if(rainPos[o+1]<0){const x=rand(-45,45),y=rand(30,42),z=rand(-45,45);rainPos[o]=x;rainPos[o+1]=y;rainPos[o+2]=z;rainPos[o+3]=x+.4;rainPos[o+4]=y+1.6;rainPos[o+5]=z+.2}}
@@ -459,8 +469,8 @@ function makeGrass(){
   const off=new Float32Array(GRASS_MAX*3);for(let i=0;i<GRASS_MAX;i++){off[i*3]=Math.random()*GRASS_S;off[i*3+1]=Math.random()*GRASS_S;off[i*3+2]=Math.random()}
   ig.setAttribute('offset',new THREE.InstancedBufferAttribute(off,3));ig.instanceCount=GRASS_MAX;
   const mat=new THREE.ShaderMaterial({uniforms:THREE.UniformsUtils.merge([THREE.UniformsLib.fog,{uCam:{value:new THREE.Vector2()},uTime:{value:0},uWind:{value:0},uLight:{value:1},uS:{value:GRASS_S},uGround:{value:null},uHeight:{value:null}}]),
-    vertexShader:`attribute vec3 offset;uniform vec2 uCam;uniform float uTime,uWind,uS;uniform sampler2D uGround,uHeight;varying vec3 vCol;
-      ${FIELD_GLSL}
+    vertexShader:`attribute vec3 offset;uniform vec2 uCam;uniform float uTime,uWind,uS;uniform sampler2D uGround,uHeight;varying vec3 vCol;varying float vHL;
+      ${FIELD_GLSL}${HEAD_GLSL}
       #include <fog_pars_vertex>
       void main(){vec2 o=offset.xy;float rnd=offset.z;vec2 wp=o+uS*floor((uCam-o)/uS+0.5);
         float fk=fieldKind(wp);
@@ -481,15 +491,16 @@ function makeGrass(){
         q.x+=sw*t*t*hgt;q.z+=sw*0.5*t*t*hgt;
         vCol=gc*(0.62+0.6*t)*(0.88+rnd*0.28)*vec3(1.0+0.12*(fract(rnd*7.3)-0.5),1.0,1.0-0.1*(fract(rnd*3.1)-0.5));
         vCol=mix(vCol,wheat>0.5?vec3(0.78,0.64,0.36):vec3(0.6,0.55,0.36),t*t*(wheat>0.5?0.5:0.3*step(0.55,rnd))); // golden heads, some dry grass tips
+        vHL=headLight(wp);
         vec4 mvPosition=viewMatrix*vec4(wp.x+q.x,gh+q.y,wp.y+q.z,1.0);gl_Position=projectionMatrix*mvPosition;
         #include <fog_vertex>
       }`,
-    fragmentShader:`uniform float uLight;varying vec3 vCol;
+    fragmentShader:`uniform float uLight;varying vec3 vCol;varying float vHL;
       #include <fog_pars_fragment>
-      void main(){gl_FragColor=vec4(vCol*uLight,1.0);
+      void main(){gl_FragColor=vec4(vCol*(uLight+vHL),1.0);
       #include <fog_fragment>
       }`,side:THREE.DoubleSide,fog:true});
-  mat.uniforms.uGround.value=groundTex;mat.uniforms.uHeight.value=heightTex;
+  mat.uniforms.uHead=GU.uHead;mat.uniforms.uHeadOn=GU.uHeadOn;mat.uniforms.uGround.value=groundTex;mat.uniforms.uHeight.value=heightTex;
   const m=new THREE.Mesh(ig,mat);m.frustumCulled=false;scene.add(m);return m;
 }
 grass=makeGrass();
@@ -632,6 +643,22 @@ function mkTree(){const g=new THREE.Group();g.rotation.order='YXZ';const greens=
   for(const ch of [...g.children])g.remove(ch);delete g.userData.model; // no GLB swap: the built tree replaces it
   const t=new THREE.Group();t.scale.setScalar(sc);treeMesh(vs[Math.floor(g.rotation.y*13.7)%vs.length],t);g.add(t);return g}
 function mkHay(){const g=new THREE.Group();const m=mesh(CYL,0xd9bf63,1.1,1.7,1.1,0,1.1,0,g);m.rotation.z=Math.PI/2;g.rotation.y=R()*6.28;return useModel(g,'hay')}
+// street lamps and vehicle lights (night mode): shared materials, shown only at night
+const poolTex=canvasTex(128,128,(x)=>{const gr=x.createRadialGradient(64,64,0,64,64,64);gr.addColorStop(0,'rgba(255,255,255,1)');gr.addColorStop(.4,'rgba(255,255,255,.5)');gr.addColorStop(1,'rgba(255,255,255,0)');x.fillStyle=gr;x.fillRect(0,0,128,128)});
+const LAMP={on:new THREE.MeshBasicMaterial({color:0xfff0c8}),off:M(0x3a3c40),
+  cone:new THREE.MeshBasicMaterial({color:0xffc070,transparent:true,opacity:.07,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide}),
+  pool:new THREE.MeshBasicMaterial({map:poolTex,color:0xffb060,transparent:true,opacity:.8,blending:THREE.AdditiveBlending,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2}),
+  head:new THREE.SpriteMaterial({map:poolTex,color:0xfff2d0,blending:THREE.AdditiveBlending,depthWrite:false,fog:false,visible:false}),
+  tail:new THREE.SpriteMaterial({map:poolTex,color:0xff2a10,blending:THREE.AdditiveBlending,depthWrite:false,fog:false,visible:false}),
+  coneGeo:(()=>{const g=new THREE.ConeGeometry(3.6,6.6,20,1,true);g.translate(0,-3.3,0);return g})(),poolGeo:new THREE.CircleGeometry(9,28)};
+function mkLamp(){const g=new THREE.Group();mesh(CYL,0x50555a,.13,7.2,.13,0,3.6,0,g);box(2.4,.14,.14,0x50555a,1.1,7.1,0,g);
+  const h=box(.8,.22,.45,0x50555a,2.2,6.95,0,g);h.material=LAMP.off;h.castShadow=false;
+  const c=new THREE.Mesh(LAMP.coneGeo,LAMP.cone);c.position.set(2.2,6.85,0);c.visible=false;g.add(c);g.userData.lamp={h,c};return g}
+let lamps=[];
+// head and tail light glows at the front (+z) and back of a vehicle, sized from its bounding box
+function addCarLights(g){g.position.set(0,0,0);g.rotation.set(0,0,0);g.updateMatrixWorld(true);const b=new THREE.Box3().setFromObject(g);if(b.isEmpty())return;
+  const w=(b.max.x-b.min.x)*.33,y=b.min.y+(b.max.y-b.min.y)*.35;
+  for(const sx of [-w,w]){const hd=new THREE.Sprite(LAMP.head);hd.scale.setScalar(1.5);hd.position.set(sx,y,b.max.z+.15);const tl=new THREE.Sprite(LAMP.tail);tl.scale.setScalar(.9);tl.position.set(sx,y,b.min.z-.15);g.add(hd,tl)}}
 function mkPole(){const g=new THREE.Group();mesh(CYL,0x6b5235,.17,10,.17,0,5,0,g);box(3.4,.22,.22,0x6b5235,0,9.2,0,g);return g}
 function mkCow(){const g=new THREE.Group();const body=R()<.3?0x6b4a33:0xf4f1ea;box(2.2,1.1,1.05,body,0,1.35,0,g);box(.8,.75,.7,0x222222,1.35,1.75,0,g);box(.7,.5,.08,0x222222,-.2,1.5,.54,g);box(.25,.18,.5,0xe9a2a0,1.78,1.55,0,g);
   for(const lx of [-.8,.8])for(const lz of [-.35,.35])box(.24,.85,.24,0x2a2a2a,lx,.42,lz,g);g.rotation.y=R()*6.28;return g}
@@ -844,6 +871,13 @@ function buildWorld(seed){
   for(const x of [80,115,150,185,220])for(const z of [-80,-115,-150,-185,-220])jn.push([x,z,x===150?5:4,z===-150?5:4]);
   for(const [x,z,vh,hh] of jn)for(const [sx,sz,ry] of [[x-vh-1.2,z-hh-2,Math.PI],[x+vh+1.2,z+hh+2,0],[x-vh-2,z+hh+1.2,-Math.PI/2],[x+vh+2,z-hh-1.2,Math.PI/2]]){
     const o=mkStop();o.rotation.y=ry;addProp(o,sx,sz,{kind:'pole',r:.3,value:.1,h:2.5})}
+  // street lamps (fixed spots, no R()): one per block side along the town streets, alternating sides, plus two at HQ
+  lamps=[];const mids=[97.5,132.5,167.5,202.5],spots=[[-5.7,18,0],[-5.7,46,0]];
+  [80,115,150,185,220].forEach((st,i)=>mids.forEach((m,j)=>{const sd=(i+j)%2?1:-1,off=(st===150?5:4)+.7;
+    spots.push([st+sd*off,-m,sd>0?Math.PI:0],[m,-st+sd*off,sd*Math.PI/2])}));
+  for(const [x,z,ry] of spots){const o=mkLamp();o.rotation.y=ry;const p=addProp(o,x,z,{kind:'lamp',r:.3,value:.2,h:7,zapY:6.9});
+    const ax=x+Math.cos(ry)*2.2,az=z-Math.sin(ry)*2.2,pool=new THREE.Mesh(LAMP.poolGeo,LAMP.pool);
+    pool.rotation.x=-Math.PI/2;pool.position.set(ax,hAt(ax,az)+.06,az);pool.visible=false;worldGrp.add(pool);lamps.push({p,pool,...o.userData.lamp,fl:0,dark:false})}
   groundDirty=true;
 }
 
@@ -940,7 +974,7 @@ function buildVehicle(key){
 }
 
 // ================= GAME STATE =================
-const game={state:'menu',mode:'chase',rSize:'grow',veh:'dually',diff:'rookie',wave:0,score:0,kills:0,dmg:0,queue:[],spawnT:0,between:0,time:0,storm:0,lightT:6,flash:0};
+const game={state:'menu',night:false,mode:'chase',rSize:'grow',veh:'dually',diff:'rookie',wave:0,score:0,kills:0,dmg:0,queue:[],spawnT:0,between:0,time:0,storm:0,lightT:6,flash:0};
 const P={x:HQ.x,z:HQ.z,h:Math.PI/2,speed:0,px:0,pz:0,hp:100,fw:12,tank:100,fwCd:0,steerVis:0,wreck:null,tx:0,tz:0,absorbing:false,hint:'',hintT:0,mooCd:0,thudCd:0,refillMsg:0,edgeMsg:0};
 let tornados=[], debris=[], rockets=[], bolts=[];
 const keys={}, T={};
@@ -982,7 +1016,7 @@ void main(){
   #include <fog_vertex>
 }`;
 const STORM_FRAG=`
-uniform float uOut,uTime,uSeed,uKind,uGrow,uOpacity,uSpin,uTint,uDens,uFlash; uniform vec3 uLight,uColLow,uColHigh;
+uniform float uOut,uTime,uSeed,uKind,uGrow,uOpacity,uSpin,uTint,uDens,uFlash,uLit; uniform vec3 uLight,uColLow,uColHigh;
 varying vec2 vA; varying vec3 vN; varying vec3 vWP;
 ${NOISE_GLSL}
 #include <fog_pars_fragment>
@@ -1021,12 +1055,12 @@ void main(){
     alpha=(0.5+0.5*dens)*(1.0-smoothstep(0.25,0.95,h))*uDens;
     col=uColHigh*(0.55+0.5*dens);
   }
-  col=mix(col,vec3(0.72,0.86,1.0)*0.75,uTint*0.6)+uFlash*0.35;
+  col=mix(col*uLit,vec3(0.72,0.86,1.0)*0.75,uTint*0.6)+uFlash*0.35;
   gl_FragColor=vec4(col,clamp(alpha*uOpacity,0.0,1.0));
   #include <fog_fragment>
 }`;
 const VOL_FRAG=`
-uniform float uTime,uSeed,uR,uBase,uFlare,uPow,uY0,uYH,uGrow,uOpacity,uSpin,uDens,uFlash,uTint,uPad;
+uniform float uTime,uSeed,uR,uBase,uFlare,uPow,uY0,uYH,uGrow,uOpacity,uSpin,uDens,uFlash,uTint,uPad,uLit;
 uniform vec3 uLight,uColLow,uColHigh,uOrigin;
 varying vec3 vWP;
 ${NOISE_GLSL}
@@ -1071,7 +1105,7 @@ void main(){
     tt+=st;
   }
   float A=1.0-T; vec3 col=acc/max(A,1e-3);
-  col=mix(col,vec3(0.72,0.86,1.0)*0.75,uTint*0.6)+uFlash*0.35;
+  col=mix(col*uLit,vec3(0.72,0.86,1.0)*0.75,uTint*0.6)+uFlash*0.35;
   gl_FragColor=vec4(col,clamp(A*uOpacity,0.0,1.0));
   #include <fog_fragment>
 }`;
@@ -1082,7 +1116,7 @@ function stormMat(kind,o){
   return new THREE.ShaderMaterial({uniforms:THREE.UniformsUtils.merge([THREE.UniformsLib.fog,{
     uTime:{value:0},uOut:{value:0},uSeed:{value:o.seed},uBS:{value:o.bs},uLag:{value:new THREE.Vector2()},uR:{value:1},uBase:{value:o.base||.3},uFlare:{value:o.flare??1.05},uPow:{value:o.pow??1.6},uBF:{value:o.bf??2.4},uBP:{value:o.bp??2},uK:{value:0},uKind:{value:kind},
     uY0:{value:0},uYH:{value:1},uWob:{value:o.wob??1},uPad:{value:o.pad||1},uOrigin:{value:new THREE.Vector3()},uGrow:{value:0},uOpacity:{value:1},uSpin:{value:o.spin||2.2},uTint:{value:0},
-    uDens:{value:o.dens??1},uFlash:{value:0},uLight:{value:SUN_DIR},uColLow:{value:new THREE.Color(o.low||0x4a4038)},uColHigh:{value:new THREE.Color(o.high||0x6c7178)}}]),
+    uDens:{value:o.dens??1},uFlash:{value:0},uLit:{value:1},uLight:{value:SUN_DIR},uColLow:{value:new THREE.Color(o.low||0x4a4038)},uColHigh:{value:new THREE.Color(o.high||0x6c7178)}}]),
     vertexShader:STORM_VERT,fragmentShader:o.vol?VOL_FRAG:STORM_FRAG,defines:o.vol?{STEPS:matchMedia('(pointer:coarse)').matches?24:36}:{},transparent:true,depthWrite:false,side:THREE.DoubleSide,fog:true});
 }
 // EF10 "mega" tornado (a kid-requested special): sized like an EF7.5, nearly black, but its wind, damage and scan
@@ -1193,14 +1227,14 @@ function updateTornadoVisual(t,dt){
   for(const L of t.layers){const u=L.m.material.uniforms;
     if(L.kind==='core')L.m.visible=!!L.vol===vq; // Fancy shows the 3D funnel, Fast the shells
     if(L.vol)u.uOrigin.value.copy(t.group.position);
-    u.uTime.value=game.time;u.uGrow.value=t.grow;u.uK.value=kb/(1+1.5*t.out);u.uBase.value=t.base;u.uFlare.value=t.flare;u.uPow.value=t.pow;u.uBF.value=t.bf;u.uBP.value=t.bp;u.uOut.value=t.out;u.uLag.value.set(t.lx,t.lz);u.uTint.value=t.tint;u.uFlash.value=game.flash;u.uOpacity.value=L.kind==='core'?die:Math.max(die,.0)*(t.dying?die:1);
+    u.uTime.value=game.time;u.uGrow.value=t.grow;u.uK.value=kb/(1+1.5*t.out);u.uBase.value=t.base;u.uFlare.value=t.flare;u.uPow.value=t.pow;u.uBF.value=t.bf;u.uBP.value=t.bp;u.uOut.value=t.out;u.uLag.value.set(t.lx,t.lz);u.uTint.value=t.tint;u.uFlash.value=game.flash*(game.night?1.2:1);u.uLit.value=NIGHT.lit;u.uOpacity.value=L.kind==='core'?die:Math.max(die,.0)*(t.dying?die:1);
     if(t.player&&L.kind!=='core')u.uOpacity.value*=.35; // your own tornado: thin out the cloud layers so you can see ahead
     if(L.kind==='core'){u.uR.value=R0*L.rs;u.uY0.value=0;u.uYH.value=H+4}
     else if(L.kind==='wall'){u.uR.value=t.rw;u.uY0.value=H-24;u.uYH.value=28;u.uOpacity.value=Math.min(1,t.age/3)*die}
     else if(L.kind==='base'){u.uR.value=t.rw;u.uY0.value=H+6;u.uOpacity.value=Math.min(1,t.age/3)*die}
     else{u.uR.value=t.rw;u.uY0.value=0;u.uYH.value=H+8;u.uOpacity.value=Math.min(1,t.age/5)*die}
   }
-  t.mat.color.setRGB(1-t.tint*.2,1-t.tint*.05,1);
+  t.mat.color.setRGB(1-t.tint*.2,1-t.tint*.05,1).multiplyScalar(NIGHT.lit);
   if(t.dying){t.mat.opacity=.75*die;t.smat.opacity=.9*die}
   if(t.player)t.mat.opacity=.5;
 }
@@ -1268,8 +1302,8 @@ function capture(p,t,live){
   p.alive=false;
   if(t.player)rampEat(p);
   if(p.kind==='gas'){explodeGas(p,t,live);return}
-  if((p.kind==='pole'&&p.h>5&&Math.random()<.45)||p.kind==='transformer'||p.kind==='pylon')poleZap(p);
-  if(p.animal||['tree','hay','pole','fence','tractor','pickup','windmill','car','chaser','rig','pylon','transformer'].includes(p.kind)){p.inAir=true;addDebris(p.obj,t,p)}
+  if((((p.kind==='pole'&&p.h>5)||p.kind==='lamp')&&Math.random()<(game.night?.8:.45))||p.kind==='transformer'||p.kind==='pylon')poleZap(p);
+  if(p.animal||['tree','hay','pole','lamp','fence','tractor','pickup','windmill','car','chaser','rig','pylon','transformer'].includes(p.kind)){p.inAir=true;addDebris(p.obj,t,p)}
   else{
     // break apart into big jagged chunks (sized to the building) that swirl around the tornado before flying off
     const mats=propMats(p);worldGrp.remove(p.obj);
@@ -1287,7 +1321,7 @@ function capture(p,t,live){
 // ---- Gas station: a tornado makes it explode into a fireball, then the wreck model takes its place and burns for a while.
 const BALL=new THREE.SphereGeometry(1,20,14),fireFx=[];let boomShake=0;
 function explodeGas(p,t,live){
-  const o=p.obj,y0=hAt(p.x,p.z),wreck=propTemplate('gasWreck'),dist=Math.hypot(p.x-P.x,p.z-P.z);
+  const o=p.obj,y0=hAt(p.x,p.z),wreck=propTemplate('gasWreck'),dist=Math.hypot(p.x-P.x,p.z-P.z);nightGlow(p.x,y0+6,p.z,0xff7a28,9);
   if(wreck){o.traverse(c=>{const i=spinners.indexOf(c);if(i>=0)spinners.splice(i,1)});for(const ch of [...o.children])o.remove(ch);const m=wreck.g.clone(true);m.rotation.y=o.userData.modelRot||0;o.add(m)}
   else worldGrp.remove(o);
   const si=solids.indexOf(p);if(si>=0)solids.splice(si,1); // you can drive through the wreck
@@ -1319,7 +1353,7 @@ function poleZap(p){const y=hAt(p.x,p.z)+(p.zapY||9.5),d=Math.hypot(p.x-P.x,p.z-
   const m=new THREE.Mesh(BALL,new THREE.MeshBasicMaterial({color:0x9fe0ff,transparent:true,opacity:1,blending:THREE.AdditiveBlending,depthWrite:false,fog:false}));
   m.renderOrder=49;m.position.set(p.x,y,p.z);scene.add(m);fireFx.push({type:'ball',m,t:0,life:.45,grow:5,rise:0});
   for(let i=0;i<70;i++){const a=Math.random()*6.283,sp=rand(4,14);spark(p.x,y,p.z,Math.cos(a)*sp,rand(-2,8),Math.sin(a)*sp,rand(.4,1.2),.8,.95,1.6,-12)}
-  game.flash=Math.max(game.flash,clamp(.45-d/500,0,.45));SFX.zap(clamp(1-d/220,.08,1));
+  nightGlow(p.x,y,p.z,0x9fd8ff,5);game.flash=Math.max(game.flash,clamp(.45-d/500,0,.45));SFX.zap(clamp(1-d/220,.08,1));
 }
 function addDebris(obj,t,prop,swirl){
   obj.traverse(o=>o.castShadow=false); // flying debris shadows doubled the draw calls of a big storm
@@ -1406,12 +1440,30 @@ function updateRockets(dt){
   }
 }
 
+// ================= NIGHT =================
+// NIGHT.lit dims the self-lit storm shaders and dust; lightning lifts it. fxLight is one shared light for explosions, zaps and fires.
+const NIGHT={lit:1,fx:0};
+const fxLight=new THREE.PointLight(0xff8030,0,120,1.3);scene.add(fxLight);
+function nightGlow(x,y,z,col,i){if(i<NIGHT.fx*.8)return;fxLight.position.set(x,y,z);fxLight.color.setHex(col);NIGHT.fx=i}
+function updateNight(dt){
+  const n=game.night;LAMP.head.visible=LAMP.tail.visible=n;
+  GU.uHeadOn.value=n&&truck&&game.mode==='chase'&&game.state!=='menu'?1:0;
+  GU.uHead.value.set(P.x+Math.sin(P.h)*2.2,P.z+Math.cos(P.h)*2.2,Math.sin(P.h),Math.cos(P.h));
+  for(const L of lamps){const p=L.p;let on=n&&p.alive&&!p.fallen;
+    if(on){L.fl-=dt;if(L.fl<=0){L.fl=rand(.05,.35);L.dark=tornados.some(t=>!t.dying&&Math.hypot(p.x-t.x,p.z-t.z)<coreR(t)*5+30)&&Math.random()<.4}on=!L.dark} // flicker as a storm closes in
+    L.pool.visible=L.c.visible=on;L.h.material=on?LAMP.on:LAMP.off}
+  NIGHT.fx*=Math.exp(-dt*2.5);
+  for(const f of fireFx)if(f.type==='burn'&&f.t<f.life){const k=(1-f.t/f.life)*(2+Math.random()*.9);if(k>NIGHT.fx){fxLight.position.set(f.x,f.y+4,f.z);fxLight.color.setHex(0xff7a28);NIGHT.fx=k}break}
+  fxLight.intensity=NIGHT.fx*(n?1:.3);
+}
+
 // ================= LIGHTNING =================
 function lightning(){
   const t=tornados.length?tornados[Math.floor(Math.random()*tornados.length)]:null;if(!t)return;
   game.flash=1;const pts=[];let x=t.x+rand(-60,60),z=t.z+rand(-60,60),y=t.H+10;
   while(y>0){pts.push(new THREE.Vector3(x,y,z));y-=rand(6,14);x+=rand(-5,5);z+=rand(-5,5)}pts.push(new THREE.Vector3(x,hAt(x,z),z));
-  const line=new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),new THREE.LineBasicMaterial({color:0xeef4ff}));scene.add(line);bolts.push({line,life:.18});
+  const line=new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),new THREE.LineBasicMaterial({color:0xeef4ff}));scene.add(line);bolts.push({line,life:game.night?.3:.18});
+  if(game.night)setTimeout(()=>{game.flash=Math.max(game.flash,.85)},110+Math.random()*140); // night bolts flicker twice
   const d=Math.hypot(x-P.x,z-P.z);setTimeout(()=>SFX.thunder(clamp(1-d/400,.15,1)),Math.min(2500,d*4));
 }
 
@@ -1545,7 +1597,7 @@ function updatePlayer(dt){
   for(const p of props){
     if(!p.alive||p.inAir||p.solid)continue;const dx=p.x-P.x,dz=p.z-P.z,d2=dx*dx+dz*dz;if(d2>9)continue;
     if(p.kind==='tree'&&!p.fallen&&Math.abs(P.speed)>4){p.fallen=true;p.fallT=0;p.obj.rotation.y=P.h+(P.speed<0?Math.PI:0);SFX.crack();P.speed*=.85}
-    else if((p.kind==='pole'||p.kind==='fence')&&!p.fallen&&Math.abs(P.speed)>4){p.fallen=true;p.fallT=0;p.obj.rotation.order='YXZ';p.obj.rotation.y=P.h;SFX.crack();P.speed*=.8}
+    else if((p.kind==='pole'||p.kind==='fence'||p.kind==='lamp')&&!p.fallen&&Math.abs(P.speed)>4){p.fallen=true;p.fallT=0;p.obj.rotation.order='YXZ';p.obj.rotation.y=P.h;SFX.crack();P.speed*=.8;if(p.kind==='lamp')poleZap(p)}
     else if(p.kind==='hay'||p.animal){const d=Math.sqrt(d2)||.01;p.x=P.x+dx/d*3;p.z=P.z+dz/d*3;p.obj.position.set(p.x,hAt(p.x,p.z),p.z);if(p.kind==='hay')p.obj.rotation.y+=.3;if(p.animal&&P.mooCd<=0){SFX[p.kind==='pig'?'oink':p.kind==='horse'?'neigh':'moo']();P.mooCd=2}}
   }
   // fireworks
@@ -1627,7 +1679,7 @@ function updateWaves(dt){
 // station are tough 5 here. Storm chasers and traffic can't hurt you; they're just more things to throw.
 let ME=null,cars=[],chasers=[];
 const RAMP={ladder:[1,2,3,4,5,10],need:[0,20,60,130,230,380]};
-const MASS={tree:1,hay:1,pole:1,fence:.5,cow:1,pig:1,horse:1,car:3,rig:6,chaser:4,pylon:4,transformer:2,stack:8,cooling:16,plant:16,tractor:3,pickup:3,windmill:3,house:6,barn:8,silo:5,tower:10,school:12,church:12,gas:10,hq:15};
+const MASS={lamp:1,tree:1,hay:1,pole:1,fence:.5,cow:1,pig:1,horse:1,car:3,rig:6,chaser:4,pylon:4,transformer:2,stack:8,cooling:16,plant:16,tractor:3,pickup:3,windmill:3,house:6,barn:8,silo:5,tower:10,school:12,church:12,gas:10,hq:15};
 const NAMES={house:'FARMHOUSE',barn:'BARN',silo:'SILO',shop:'BUILDING',tower:'WATER TOWER',school:'SCHOOL',church:'CHURCH',gas:'GAS STATION',hq:'BIG GARAGE',plant:'POWER STATION',cooling:'COOLING TOWER',stack:'SMOKESTACK',pylon:'POWER TOWER'};
 const R_ST={level:0,mass:0,boost:100,roarCd:0,camYaw:0,guide:null,guideT:0,strongT:0,townAll:[],won:false,carT:0,chaserT:0,toldChasers:false};
 function massOf(p){return p.kind==='shop'?(p.r>8?14:6):(MASS[p.kind]??1)}
@@ -1723,6 +1775,7 @@ function spawnCar(anywhere,rigOnly){
     const C=ME||P;if(Math.hypot(x-C.x,z-C.z)<(anywhere?80:150))continue;
     const rig=rigOnly||Math.random()<.15,{obj,slow}=rig?{obj:mkRig()}:carObj();
     // big rigs are solid boxes along their road; an EF1-2 tips them over, EF3+ sucks them up (tough 3)
+    addCarLights(obj);
     const p=addProp(obj,x,z,rig?{kind:'rig',r:4,value:0,h:4.5,tough:3,solid:true,hx:vert?1.4:8.6,hz:vert?8.6:1.4}:{kind:'car',r:1.8,value:.5,h:2});
     const c={p,vert,road,dir,speed:rig?rand(11,15):slow?rand(6,8):rand(13,19),panic:0,v:0,hornCd:0};
     obj.rotation.y=vert?(dir>0?0:Math.PI):(dir>0?Math.PI/2:-Math.PI/2);cars.push(c);return c;
@@ -1756,7 +1809,7 @@ function spawnChaser(){
   for(let tries=0;tries<40;tries++){const a=Math.random()*6.283,d=rand(160,240),x=ME.x+Math.cos(a)*d,z=ME.z+Math.sin(a)*d;
     if(Math.abs(x)>HALF-30||Math.abs(z)>HALF-30||!farFromSolids(x,z,4))continue;
     const key=['dually','scout','ironclad'][Math.floor(Math.random()*3)],v=buildVehicle(key);
-    const p=addProp(v.root,x,z,{kind:'chaser',r:2,value:1,h:3});
+    addCarLights(v.root);const p=addProp(v.root,x,z,{kind:'chaser',r:2,value:1,h:3});
     const c={p,h:Math.atan2(ME.x-x,ME.z-z),speed:0,top:key==='scout'?24:key==='ironclad'?15:19,wheels:v.wheels,orbit:Math.random()<.5?1:-1,fwT:rand(3,6)};
     v.root.rotation.y=c.h;chasers.push(c);
     if(!R_ST.toldChasers){R_ST.toldChasers=true;toast('STORM CHASERS!\nThey can\'t stop you. Suck \'em up!',3,2)}return c}
@@ -1829,6 +1882,7 @@ function frame(now){
   renderFrame();
 }
 function commonUpdate(dt,live){
+  NIGHT.lit=game.night?.14+game.flash*.9:1;
   updateTornados(dt,live);updateDebris(dt);updateCows(dt);updateRockets(dt);updateSparks(dt);updateFallen(dt);
   for(const s of spinners){if(s.userData.spinZ)s.rotation.z-=dt*3;else s.rotation.y+=dt*1.2}
   updateFire(dt);updateSteam(dt);
@@ -1836,10 +1890,12 @@ function commonUpdate(dt,live){
   
   // storm mood
   let s=0;for(const t of tornados)if(!t.dying){const d=Math.hypot(camera.position.x-t.x,camera.position.z-t.z);s+=t.fx*(.35+.65*clamp(1-d/350,0,1))}game.storm=lerp(game.storm,clamp(s/4,0,1),1-Math.exp(-.5*dt));
-  skyMat.uniforms.uTop.value.copy(SKY_TOP_CALM).lerp(SKY_TOP_STORM,game.storm);skyMat.uniforms.uHor.value.copy(HOR_CALM).lerp(HOR_STORM,game.storm);skyMat.uniforms.uStorm.value=game.storm;skyMat.uniforms.uTime.value=game.time;skyMat.uniforms.uFlash.value=game.flash;scene.fog.color.copy(skyMat.uniforms.uHor.value);scene.background.copy(scene.fog.color);const zf=game.mode==='rampage'?(R_ST.zoom||0):0;scene.fog.far=400-game.storm*150+zf*140;scene.fog.near=70-game.storm*30+zf*60;sky.position.copy(camera.position);updateRain(dt,camera.position.x,camera.position.z);
-  GU.uTime.value=game.time;updateWires();GU.uWind.value=Math.max(game.storm*.6,rainLevel);GU.uSkyCol.value.copy(scene.fog.color);GU.uWet.value+=(Math.max(rainLevel*1.4,game.storm*.5)-GU.uWet.value)*(1-Math.exp(-dt*(rainLevel>GU.uWet.value?.4:.03)));GU.uWet.value=clamp(GU.uWet.value,0,1);sun.intensity=.65-game.storm*.3;
-  game.lightT-=dt;if(game.lightT<=0&&tornados.length){lightning();game.lightT=rand(5,13)}
-  game.flash=Math.max(0,game.flash-dt*5);hemi.intensity=.8-game.storm*.35+game.flash*2;
+  skyMat.uniforms.uTop.value.copy(SKY_TOP_CALM).lerp(SKY_TOP_STORM,game.storm);skyMat.uniforms.uHor.value.copy(HOR_CALM).lerp(HOR_STORM,game.storm);skyMat.uniforms.uStorm.value=game.storm;skyMat.uniforms.uTime.value=game.time;skyMat.uniforms.uFlash.value=game.flash;scene.fog.color.copy(skyMat.uniforms.uHor.value);skyMat.uniforms.uNight.value=game.night?1:0;if(game.night)scene.fog.color.multiplyScalar(.07).addScalar(game.flash*.15);scene.background.copy(scene.fog.color);const zf=game.mode==='rampage'?(R_ST.zoom||0):0;scene.fog.far=400-game.storm*150+zf*140;scene.fog.near=70-game.storm*30+zf*60;sky.position.copy(camera.position);updateRain(dt,camera.position.x,camera.position.z);
+  GU.uTime.value=game.time;updateWires();GU.uWind.value=Math.max(game.storm*.6,rainLevel);GU.uSkyCol.value.copy(scene.fog.color);GU.uWet.value+=(Math.max(rainLevel*1.4,game.storm*.5)-GU.uWet.value)*(1-Math.exp(-dt*(rainLevel>GU.uWet.value?.4:.03)));GU.uWet.value=clamp(GU.uWet.value,0,1);sun.intensity=game.night?.08:.65-game.storm*.3;
+  game.lightT-=dt;if(game.lightT<=0&&tornados.length){lightning();game.lightT=game.night?rand(2.5,7):rand(5,13)}
+  if(game.night&&tornados.length&&Math.random()<dt*.6)game.flash=Math.max(game.flash,rand(.2,.45)); // flickers inside the clouds
+  updateNight(dt);
+  game.flash=Math.max(0,game.flash-dt*5);hemi.intensity=game.night?.13+game.flash*1.5:.8-game.storm*.35+game.flash*2;
   for(let i=bolts.length-1;i>=0;i--){bolts[i].life-=dt;if(bolts[i].life<=0){scene.remove(bolts[i].line);bolts[i].line.geometry.dispose();bolts.splice(i,1)}}
   groundTimer-=dt;if(groundDirty&&groundTimer<=0){groundTex.needsUpdate=true;groundDirty=false;groundTimer=.3}
 }
@@ -1875,7 +1931,7 @@ function startGame(){
   if(game.mode==='rampage')return startRampage();
   setModeUI();
   initAudio();clearDynamic();buildWorld(1337);
-  if(truck){scene.remove(truck.root,truck.tr)}truck=buildVehicle(game.veh);scene.add(truck.root,truck.tr);
+  if(truck){scene.remove(truck.root,truck.tr)}truck=buildVehicle(game.veh);addCarLights(truck.root);scene.add(truck.root,truck.tr);
   const v=VEH[game.veh];Object.assign(P,{hp:100,fw:v.fw,tank:v.tank,fwCd:0,wreck:null,hintT:0});placeTruckAtHQ();R_ST.carT=0;for(let i=0;i<4;i++)spawnCar(true,true);
   camPos.set(P.x-30,10,P.z);lookAt.set(P.x,2,P.z);
   Object.assign(game,{wave:0,score:0,kills:0,dmg:0,queue:[],between:0,storm:0,state:'play'});
@@ -1929,6 +1985,7 @@ for(const key of Object.keys(VEH)){const v=VEH[key];const b=document.createEleme
   const labels=['SPEED','ARMOR','GRIP','TANK'];
   b.innerHTML=`<div class="vn">${v.name}</div><div class="vd">${v.desc}</div>`+labels.map((l,i)=>`<div class="stat"><span>${l}</span><div class="bar"><i style="width:${v.stats[i]*20}%"></i></div></div>`).join('');
   b.onclick=()=>{game.veh=key;vehEl.querySelectorAll('.veh').forEach(x=>x.classList.toggle('sel',x.dataset.v===key))};vehEl.appendChild(b)}
+document.querySelectorAll('[data-n]').forEach(b=>b.onclick=()=>{game.night=b.dataset.n==='night';sun.castShadow=!game.night;document.querySelectorAll('[data-n]').forEach(x=>x.classList.toggle('sel',x===b))});
 document.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{game.rSize=b.dataset.s;document.querySelectorAll('[data-s]').forEach(x=>x.classList.toggle('sel',x===b))});
 document.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{game.diff=b.dataset.d;document.querySelectorAll('[data-d]').forEach(x=>x.classList.toggle('sel',x===b))});
 document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{game.mode=b.dataset.m;document.querySelectorAll('[data-m]').forEach(x=>x.classList.toggle('sel',x===b));
