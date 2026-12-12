@@ -851,6 +851,19 @@ function stormMat(kind,o){
 }
 // EF10 "mega" tornado (a kid-requested special): sized like an EF7.5, nearly black, but its wind, damage and scan
 // difficulty use fx=6 and its power fits one dually tank, so it stays beatable. It can wreck anything (tough<=ef).
+// dust puffs: Kenney's CC0 "Smoke Particles" (4 puffs in textures/puffs.png); each particle picks one and a spin.
+// Until it loads (or from file://) the soft round puffTex is used.
+const DUST={tex:puffTex,u:{value:0}};
+new THREE.TextureLoader().load('textures/puffs.png',tx=>{DUST.tex=tx;DUST.u.value=1;for(const t of tornados)t.mat.map=tx});
+function dustMat(size){
+  const m=new THREE.PointsMaterial({size,map:DUST.tex,vertexColors:true,transparent:true,opacity:.75,depthWrite:false});
+  m.onBeforeCompile=sh=>{sh.uniforms.uAtlas=DUST.u;
+    sh.vertexShader='attribute float pf;varying float vPf;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvPf=pf;');
+    sh.fragmentShader='uniform float uAtlas;varying float vPf;\n'+sh.fragmentShader.replace('#include <map_particle_fragment>',`
+      float an=fract(vPf)*6.2832;vec2 pc=mat2(cos(an),-sin(an),sin(an),cos(an))*(gl_PointCoord-0.5)+0.5;vec2 uv=vec2(pc.x,1.0-pc.y);
+      if(uAtlas>0.5){float f=floor(vPf);uv=(uv+vec2(mod(f,2.0),1.0-floor(f/2.0)))*0.5;}
+      vec4 mt=texture2D(map,uv);diffuseColor.a*=mt.a;diffuseColor.rgb*=uAtlas>0.5?mix(0.8,1.0,mt.r):mt.r;`)};
+  return m}
 function makeTornado(ef,x,z,seed){
   const mega=ef>=10,vis=mega?7.5:ef;
   const t={ef,mega,fx:Math.min(ef,6),x,z,r:5.5+vis*3.1,H:85+vis*12,seed:seed??Math.random()*50,heading:Math.random()*6.28,speed:(4.5+vis*.8),
@@ -876,8 +889,9 @@ function makeTornado(ef,x,z,seed){
     else if(i<nb*.72){t.type[i]=1;t.hh[i]=Math.random()*.16;t.jj[i]=rand(.7,2.1);const s=rand(.8,1.2);col.set([.5*s,.43*s,.34*s],i*3)}
     else{t.type[i]=0;t.hh[i]=Math.random();t.jj[i]=rand(1.0,1.35);const s=rand(.28,.4);col.set([s,s*.97,s*.93],i*3)}
   }
-  const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.BufferAttribute(pos,3));geo.setAttribute('color',new THREE.BufferAttribute(col,3));
-  t.mat=new THREE.PointsMaterial({size:4.5+ef*.8,map:puffTex,vertexColors:true,transparent:true,opacity:.75,depthWrite:false});
+  const pf=new Float32Array(n);for(let i=0;i<n;i++)pf[i]=Math.floor(Math.random()*4)+Math.random(); // puff + spin
+  const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.BufferAttribute(pos,3));geo.setAttribute('color',new THREE.BufferAttribute(col,3));geo.setAttribute('pf',new THREE.BufferAttribute(pf,1));
+  t.mat=dustMat(4.5+ef*.8);
   t.pts=new THREE.Points(geo,t.mat);t.pts.frustumCulled=false;t.geo=geo;t.pos=pos;
   // flying debris specks
   const ns=t.ns=80+ef*40;t.spos=new Float32Array(ns*3);t.sa=new Float32Array(ns);t.sh=new Float32Array(ns);t.sr=new Float32Array(ns);t.ssp=new Float32Array(ns);
