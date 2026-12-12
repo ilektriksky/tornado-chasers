@@ -283,8 +283,49 @@ const townMats=TOWN_COLORS.map(col=>{
 // ================= GROUND (canvas texture: fields, roads, scars) =================
 const GS=1024, gc=document.createElement('canvas'); gc.width=gc.height=GS; const g=gc.getContext('2d');
 const toC=v=>(v+HALF)/WORLD*GS, sC=v=>v/WORLD*GS;
+// 50 m field cells (same grid as drawGroundBase): pasture without rows, or crop rows running along x or z
+const FIELD_GLSL=`
+float fh(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+float fn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(fh(i),fh(i+vec2(1,0)),f.x),mix(fh(i+vec2(0,1)),fh(i+vec2(1,1)),f.x),f.y);}
+float fieldKind(vec2 w){return fh(floor((w+400.0)/50.0)+3.7);} // <0.2 pasture, <0.6 rows along x, else along z
+float roadDist(vec2 w){return min(min(abs(w.x),abs(w.x-150.0)),min(abs(w.y),abs(w.y+150.0)));}
+`;
+// sharp detail the 1024px ground picture can't hold: crop rows and furrows, colour variation, asphalt grain, lane lines
+const GROUND_DETAIL=`{
+  vec2 w=vGW.xz; vec3 c=diffuseColor.rgb;
+  float mx=max(c.r,max(c.g,c.b)),sat=mx-min(c.r,min(c.g,c.b));
+  float dist=length(vGW-cameraPosition),near=1.0-smoothstep(30.0,90.0,dist),aa=0.04+dist*0.003;
+  float macro=fn(w*0.02)*0.6+fn(w*0.07)*0.4, fine=fn(w*2.3)*0.5+fn(w*7.1)*0.5;
+  if(sat<0.08&&mx<0.62){ // pavement: roads, shoulders, town
+    c*=(0.9+0.16*macro)*mix(1.0,0.84+0.32*fine,near);
+    float dV=min(abs(w.x),abs(w.x-150.0)),dH=min(abs(w.y),abs(w.y+150.0));
+    if(mx<0.4){ // bare asphalt only, so scars and rubble stay on top
+      float d=dV<dH?dV:dH, along=dV<dH?w.y:w.x, cross=dV<dH?dH:dV;
+      if(d<5.2&&cross>5.5){
+        c*=1.0-0.1*exp(-pow((d-2.4)/0.7,2.0)); // darker tyre tracks in each lane
+        float yel=(1.0-smoothstep(0.12,0.12+aa,d))*step(fract(along/9.0),0.5);
+        float wht=1.0-smoothstep(0.09,0.09+aa,abs(d-4.5));
+        c=mix(c,vec3(0.82,0.66,0.2),yel*0.9);c=mix(c,vec3(0.8,0.8,0.78),wht*0.85);
+      }
+    }
+  } else { // fields
+    float k=fieldKind(w); bool soil=c.r>c.g&&c.r<0.5;
+    float rows=(k<0.2&&!soil)?0.0:1.0, across=k<0.6?w.y:w.x;
+    c*=0.82+0.32*macro;
+    c=mix(c,c*vec3(1.12,1.02,0.8),smoothstep(0.5,0.85,fn(w*0.013+7.0))*0.7); // dry patches
+    c*=1.0+0.08*rows*sin(across*0.5236); // wide tractor passes, seen from far away
+    if(soil)c*=1.0+0.12*sin(across*2.094)*(1.0-smoothstep(60.0,220.0,dist)); // furrow bands, seen from mid range
+    c*=1.0+rows*near*(soil?0.28:0.14)*sin(across*6.9813); // 0.9 m rows / furrows up close
+    c*=mix(1.0,0.86+0.28*fine,near*0.8);
+  }
+  diffuseColor.rgb=c;
+}`;
 const groundTex=new THREE.CanvasTexture(gc); groundTex.anisotropy=renderer.capabilities.getMaxAnisotropy();
-const ground=new THREE.Mesh(new THREE.PlaneGeometry(WORLD,WORLD),new THREE.MeshLambertMaterial({map:groundTex}));
+const groundMat=new THREE.MeshLambertMaterial({map:groundTex});
+groundMat.onBeforeCompile=sh=>{
+  sh.vertexShader='varying vec3 vGW;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvGW=(modelMatrix*vec4(transformed,1.0)).xyz;');
+  sh.fragmentShader='varying vec3 vGW;\n'+FIELD_GLSL+sh.fragmentShader.replace('#include <map_fragment>','#include <map_fragment>\n'+GROUND_DETAIL)};
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(WORLD,WORLD),groundMat);
 ground.rotation.x=-Math.PI/2; ground.receiveShadow=true; scene.add(ground);
 // grass beyond the county edge: a square ring with a hole for the county, so it can't cover valleys that dip below y=0
 const outer=(()=>{const sh=new THREE.Shape();sh.moveTo(-2000,-2000);sh.lineTo(2000,-2000);sh.lineTo(2000,2000);sh.lineTo(-2000,2000);
@@ -326,15 +367,12 @@ const TOWN={x0:75,x1:225,z0:-225,z1:-75};
 const HQ={x:-18,z:22}, DEPOT={x:92,z:-97.5};
 function onRoad(x,z){return Math.abs(x)<6||Math.abs(x-150)<6||Math.abs(z)<6||Math.abs(z+150)<6||(x>TOWN.x0&&x<TOWN.x1&&z>TOWN.z0&&z<TOWN.z1)}
 function drawGroundBase(){
-  g.fillStyle='#6f8f3a'; g.fillRect(0,0,GS,GS);
-  const cols=['#7f9c3c','#b9a64e','#d0b862','#6a8a32','#8b6b45','#9aa84a','#a3893f','#758f3e'];
+  g.fillStyle='#5a7232'; g.fillRect(0,0,GS,GS); // grassy margins between fields
+  const cols=['#71883d','#b8a25a','#c9b26e','#5f7a33','#6b5440','#8d9a4c','#a08a52','#6d8640']; // crop, wheat, ripe wheat, corn, plowed soil, soy, stubble, pasture
   const CELL=50;
   for(let x=-HALF;x<HALF;x+=CELL)for(let z=-HALF;z<HALF;z+=CELL){
     const c=pick(cols); g.fillStyle=c; g.fillRect(toC(x)+1,toC(z)+1,sC(CELL)-2,sC(CELL)-2);
-    g.strokeStyle=R()<.5?'rgba(0,0,0,.12)':'rgba(255,255,255,.1)'; g.lineWidth=1;
-    const vert=R()<.5; g.beginPath();
-    for(let i=3;i<sC(CELL)-2;i+=3){ if(vert){g.moveTo(toC(x)+i,toC(z)+2);g.lineTo(toC(x)+i,toC(z+CELL)-2)}else{g.moveTo(toC(x)+2,toC(z)+i);g.lineTo(toC(x+CELL)-2,toC(z)+i)} }
-    g.stroke();
+    R();R(); // were the row stripes (now drawn by GROUND_DETAIL); kept so the seeded layout doesn't shift
   }
   // town base
   g.fillStyle='#7b7a72'; g.fillRect(toC(TOWN.x0),toC(TOWN.z0),sC(150),sC(150));
@@ -342,8 +380,7 @@ function drawGroundBase(){
     const horiz=z1===z2;
     g.fillStyle='#8a8270'; if(horiz) g.fillRect(toC(x1),toC(z1-w/2-1.5),sC(x2-x1),sC(w+3)); else g.fillRect(toC(x1-w/2-1.5),toC(z1),sC(w+3),sC(z2-z1));
     g.fillStyle='#4d4d4f'; if(horiz) g.fillRect(toC(x1),toC(z1-w/2),sC(x2-x1),sC(w)); else g.fillRect(toC(x1-w/2),toC(z1),sC(w),sC(z2-z1));
-    if(dash){g.strokeStyle='#e8c547';g.lineWidth=1.2;g.setLineDash([6,6]);g.beginPath();g.moveTo(toC(x1),toC(z1));g.lineTo(toC(x2),toC(z2));g.stroke();g.setLineDash([])}
-  };
+  }; // lane lines are drawn sharp by GROUND_DETAIL
   road(0,-HALF,0,HALF,10); road(150,-HALF,150,HALF,10); road(-HALF,0,HALF,0,10); road(-HALF,-150,HALF,-150,10);
   for(const s of [80,115,185,220]){ road(s,TOWN.z0,s,TOWN.z1,8,false); road(TOWN.x0,-s,TOWN.x1,-s,8,false); }
   // HQ pad
@@ -388,12 +425,17 @@ function makeGrass(){
   ig.setAttribute('offset',new THREE.InstancedBufferAttribute(off,3));ig.instanceCount=GRASS_MAX;
   const mat=new THREE.ShaderMaterial({uniforms:THREE.UniformsUtils.merge([THREE.UniformsLib.fog,{uCam:{value:new THREE.Vector2()},uTime:{value:0},uWind:{value:0},uLight:{value:1},uS:{value:GRASS_S},uGround:{value:null},uHeight:{value:null}}]),
     vertexShader:`attribute vec3 offset;uniform vec2 uCam;uniform float uTime,uWind,uS;uniform sampler2D uGround,uHeight;varying vec3 vCol;
+      ${FIELD_GLSL}
       #include <fog_pars_vertex>
       void main(){vec2 o=offset.xy;float rnd=offset.z;vec2 wp=o+uS*floor((uCam-o)/uS+0.5);
+        float fk=fieldKind(wp);
+        if(fk>=0.2){if(fk<0.6)wp.y=floor(wp.y/0.9)*0.9+0.225;else wp.x=floor(wp.x/0.9)*0.9+0.225;} // crops grow in rows
         vec3 gc=texture2D(uGround,vec2((wp.x+400.0)/800.0,1.0-(wp.y+400.0)/800.0)).rgb;
         float mx=max(gc.r,max(gc.g,gc.b)),mn=min(gc.r,min(gc.g,gc.b));
         float hgt=(0.5+rnd*0.65)*smoothstep(0.1,0.2,mx-mn)*smoothstep(0.24,0.34,mx);
         if(gc.r>gc.g*0.93&&gc.r>0.62)hgt*=1.35;
+        else if(gc.r>gc.g&&gc.r<0.5)hgt=0.0; // bare soil and tornado scars
+        if(roadDist(wp)<6.8)hgt=0.0;
         hgt*=1.0-smoothstep(uS*0.34,uS*0.5,length(wp-uCam));
         if(abs(wp.x)>397.0||abs(wp.y)>397.0)hgt=0.0;
         float gh=(texture2D(uHeight,vec2((wp.x+400.0)/800.0,(wp.y+400.0)/800.0)).r-0.5)*16.0;
