@@ -296,16 +296,31 @@ const GROUND_DETAIL=`{
   float mx=max(c.r,max(c.g,c.b)),sat=mx-min(c.r,min(c.g,c.b));
   float dist=length(vGW-cameraPosition),near=1.0-smoothstep(30.0,90.0,dist),aa=0.04+dist*0.003;
   float macro=fn(w*0.02)*0.6+fn(w*0.07)*0.4, fine=fn(w*2.3)*0.5+fn(w*7.1)*0.5;
-  if(sat<0.08&&mx<0.62){ // pavement: roads, shoulders, town
+  bool pave=sat<0.08&&mx<0.7;
+  if(pave){ // pavement: roads, shoulders, sidewalks, town
     c*=(0.9+0.16*macro)*mix(1.0,0.84+0.32*fine,near);
-    float dV=min(abs(w.x),abs(w.x-150.0)),dH=min(abs(w.y),abs(w.y+150.0));
-    if(mx<0.4){ // bare asphalt only, so scars and rubble stay on top
-      float d=dV<dH?dV:dH, along=dV<dH?w.y:w.x, cross=dV<dH?dH:dV;
-      if(d<5.2&&cross>5.5){
-        c*=1.0-0.1*exp(-pow((d-2.4)/0.7,2.0)); // darker tyre tracks in each lane
-        float yel=(1.0-smoothstep(0.12,0.12+aa,d))*step(fract(along/9.0),0.5);
-        float wht=1.0-smoothstep(0.09,0.09+aa,abs(d-4.5));
-        c=mix(c,vec3(0.82,0.66,0.2),yel*0.9);c=mix(c,vec3(0.8,0.8,0.78),wht*0.85);
+    bool town=w.x>75.0&&w.x<225.0&&w.y>-225.0&&w.y<-75.0;
+    // nearest north-south road (centre vx, half width vh) and east-west road (hz, hh)
+    float vx=abs(w.x)<abs(w.x-150.0)?0.0:150.0,vh=5.0,hz=abs(w.y)<abs(w.y+150.0)?0.0:-150.0,hh=5.0;
+    if(town){for(int i=0;i<4;i++){float s=i==0?80.0:i==1?115.0:i==2?185.0:220.0;
+      if(abs(w.x-s)<abs(w.x-vx)){vx=s;vh=4.0;} if(abs(w.y+s)<abs(w.y-hz)){hz=-s;hh=4.0;}}}
+    float dxs=w.x-vx,dzs=w.y-hz;
+    bool onV=abs(dxs)<vh+3.0&&!(abs(dzs)<hh), onH=abs(dzs)<hh+3.0&&!(abs(dxs)<vh);
+    if(onV||onH){
+      float d=onV?abs(dxs):abs(dzs),hw=onV?vh:hh,along=onV?w.y:w.x,ce=onV?abs(dzs)-hh:abs(dxs)-vh; // ce: distance past the crossing road's edge
+      bool lane=onV?dxs*dzs>0.0:dxs*dzs<0.0; // the lane driving toward the junction (drive on the right)
+      if(mx<0.4&&d<hw){ // bare asphalt only, so scars and rubble stay on top
+        c*=1.0-0.1*exp(-pow((d-hw*0.48)/0.7,2.0)); // darker tyre tracks in each lane
+        float m=0.0;vec3 mc=vec3(0.82,0.82,0.8);
+        float yel=(1.0-smoothstep(0.12,0.12+aa,d))*step(fract(along/(town?6.0:9.0)),0.5)*step(town?4.9:2.0,ce);
+        c=mix(c,vec3(0.82,0.66,0.2),yel*0.9);
+        if(!town)m=max(m,(1.0-smoothstep(0.09,0.09+aa,abs(d-(hw-0.5))))*step(6.0,ce)); // edge lines stop before the corner
+        float sb=town?4.4:1.2; if(ce<1e3&&lane)m=max(m,(1.0-smoothstep(0.2,0.2+aa,abs(ce-sb)))*step(d,hw-0.3)); // stop bar
+        if(town)m=max(m,step(0.6,ce)*step(ce,3.6)*step(0.5,fract((onV?dxs:dzs)/1.1))*step(d,hw-0.4)); // zebra crosswalk
+        c=mix(c,mc,m*0.85);
+      } else if(town&&d>=hw&&mx>0.45){ // sidewalk: curb line and slab joints
+        c*=1.0-0.35*(1.0-smoothstep(0.0,0.18+aa,d-hw));
+        c*=1.0-0.18*(1.0-smoothstep(0.0,0.05+aa,min(fract(along/1.6),1.0-fract(along/1.6))*1.6));
       }
     }
   } else { // fields
@@ -318,13 +333,19 @@ const GROUND_DETAIL=`{
     c*=1.0+rows*near*(soil?0.28:0.14)*sin(across*6.9813); // 0.9 m rows / furrows up close
     c*=mix(1.0,0.86+0.28*fine,near*0.8);
   }
+  c*=0.8+0.3*smoothstep(0.3,0.7,fn(w*0.006+vec2(uTime*0.012,uTime*0.007))); // cloud shadows drifting over the land
+  // rain: everything darkens; pavement mirrors the sky at low angles, most in puddles
+  c*=1.0-uWet*(pave?0.3:0.15);
+  if(pave){vec3 V=normalize(cameraPosition-vGW);float fr=pow(1.0-max(V.y,0.0),3.0),pud=smoothstep(0.62,0.72,fn(w*0.21+13.0))*smoothstep(0.4,0.6,macro);
+    c=mix(c,uSkyCol*(0.8+0.2*fine),clamp(uWet*fr*(0.35+0.6*pud),0.0,0.85));}
   diffuseColor.rgb=c;
 }`;
 const groundTex=new THREE.CanvasTexture(gc); groundTex.anisotropy=renderer.capabilities.getMaxAnisotropy();
 const groundMat=new THREE.MeshLambertMaterial({map:groundTex});
-groundMat.onBeforeCompile=sh=>{
+const GU={uTime:{value:0},uWet:{value:0},uSkyCol:{value:new THREE.Color()},uWind:{value:0}};
+groundMat.onBeforeCompile=sh=>{Object.assign(sh.uniforms,GU);
   sh.vertexShader='varying vec3 vGW;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvGW=(modelMatrix*vec4(transformed,1.0)).xyz;');
-  sh.fragmentShader='varying vec3 vGW;\n'+FIELD_GLSL+sh.fragmentShader.replace('#include <map_fragment>','#include <map_fragment>\n'+GROUND_DETAIL)};
+  sh.fragmentShader='varying vec3 vGW;uniform float uTime,uWet;uniform vec3 uSkyCol;\n'+FIELD_GLSL+sh.fragmentShader.replace('#include <map_fragment>','#include <map_fragment>\n'+GROUND_DETAIL)};
 const ground=new THREE.Mesh(new THREE.PlaneGeometry(WORLD,WORLD),groundMat);
 ground.rotation.x=-Math.PI/2; ground.receiveShadow=true; scene.add(ground);
 // grass beyond the county edge: a square ring with a hole for the county, so it can't cover valleys that dip below y=0
@@ -376,13 +397,19 @@ function drawGroundBase(){
   }
   // town base
   g.fillStyle='#7b7a72'; g.fillRect(toC(TOWN.x0),toC(TOWN.z0),sC(150),sC(150));
-  const road=(x1,z1,x2,z2,w,dash=true)=>{
-    const horiz=z1===z2;
-    g.fillStyle='#8a8270'; if(horiz) g.fillRect(toC(x1),toC(z1-w/2-1.5),sC(x2-x1),sC(w+3)); else g.fillRect(toC(x1-w/2-1.5),toC(z1),sC(w+3),sC(z2-z1));
-    g.fillStyle='#4d4d4f'; if(horiz) g.fillRect(toC(x1),toC(z1-w/2),sC(x2-x1),sC(w)); else g.fillRect(toC(x1-w/2),toC(z1),sC(w),sC(z2-z1));
-  }; // lane lines are drawn sharp by GROUND_DETAIL
-  road(0,-HALF,0,HALF,10); road(150,-HALF,150,HALF,10); road(-HALF,0,HALF,0,10); road(-HALF,-150,HALF,-150,10);
-  for(const s of [80,115,185,220]){ road(s,TOWN.z0,s,TOWN.z1,8,false); road(TOWN.x0,-s,TOWN.x1,-s,8,false); }
+  // all edges (gravel shoulders in the country, concrete sidewalks in town) first, then all asphalt, so no shoulder crosses a junction.
+  // Junctions get a round patch so the corners curve. Lane lines, stop bars and crosswalks are drawn sharp by GROUND_DETAIL.
+  const roads=[[0,-HALF,0,HALF,10],[150,-HALF,150,HALF,10],[-HALF,0,HALF,0,10],[-HALF,-150,HALF,-150,10]];
+  for(const s of [80,115,185,220])roads.push([s,TOWN.z0,s,TOWN.z1,8],[TOWN.x0,-s,TOWN.x1,-s,8]);
+  const inT=(x,z)=>x>=TOWN.x0&&x<=TOWN.x1&&z>=TOWN.z0&&z<=TOWN.z1;
+  const junctions=[[0,0,5],[150,0,5],[0,-150,5]];
+  for(const x of [80,115,150,185,220])for(const z of [-80,-115,-150,-185,-220])junctions.push([x,z,x===150||z===-150?5:4]);
+  for(const pass of [0,1]){
+    for(const [x1,z1,x2,z2,w] of roads){const horiz=z1===z2,e=pass?0:w===8?2.6:1.5;
+      g.fillStyle=pass?'#4d4d4f':w===8?'#a19e95':'#8a8270';
+      if(horiz)g.fillRect(toC(x1),toC(z1-w/2-e),sC(x2-x1),sC(w+2*e));else g.fillRect(toC(x1-w/2-e),toC(z1),sC(w+2*e),sC(z2-z1))}
+    for(const [x,z,h] of junctions){g.fillStyle=pass?'#4d4d4f':inT(x,z)?'#a19e95':'#8a8270';g.beginPath();g.arc(toC(x),toC(z),sC(h*1.6+(pass?0:inT(x,z)?2.6:1.5)),0,6.283);g.fill()}
+  }
   // HQ pad
   g.fillStyle='#9a9a92'; g.fillRect(toC(HQ.x-16),toC(HQ.z-14),sC(30),sC(52));
 }
@@ -433,17 +460,19 @@ function makeGrass(){
         vec3 gc=texture2D(uGround,vec2((wp.x+400.0)/800.0,1.0-(wp.y+400.0)/800.0)).rgb;
         float mx=max(gc.r,max(gc.g,gc.b)),mn=min(gc.r,min(gc.g,gc.b));
         float hgt=(0.5+rnd*0.65)*smoothstep(0.1,0.2,mx-mn)*smoothstep(0.24,0.34,mx);
-        if(gc.r>gc.g*0.93&&gc.r>0.62)hgt*=1.35;
+        float wheat=0.0;
+        if(gc.r>gc.g*0.93&&gc.r>0.62){hgt*=1.35;wheat=1.0;}
         else if(gc.r>gc.g&&gc.r<0.5)hgt=0.0; // bare soil and tornado scars
         if(roadDist(wp)<6.8)hgt=0.0;
         hgt*=1.0-smoothstep(uS*0.34,uS*0.5,length(wp-uCam));
         if(abs(wp.x)>397.0||abs(wp.y)>397.0)hgt=0.0;
         float gh=(texture2D(uHeight,vec2((wp.x+400.0)/800.0,(wp.y+400.0)/800.0)).r-0.5)*16.0;
-        float t=position.y;float w=position.x*(1.0-t*0.85)*(0.8+rnd*0.7);float ang=rnd*31.4;
+        float t=position.y;float w=position.x*mix(1.0-t*0.85,t>0.6?1.5:0.7,wheat)*(0.8+rnd*0.7);float ang=rnd*31.4; // wheat: thin stalk, fat head
         vec3 q=vec3(w*cos(ang),t*hgt,w*sin(ang));
         float sw=sin(uTime*(2.0+uWind*3.0)+wp.x*0.15+wp.y*0.12)*(0.22+uWind*0.6)+sin(uTime*3.7+wp.x*0.5)*0.07;
         q.x+=sw*t*t*hgt;q.z+=sw*0.5*t*t*hgt;
-        vCol=gc*(0.62+0.6*t)*(0.88+rnd*0.28);
+        vCol=gc*(0.62+0.6*t)*(0.88+rnd*0.28)*vec3(1.0+0.12*(fract(rnd*7.3)-0.5),1.0,1.0-0.1*(fract(rnd*3.1)-0.5));
+        vCol=mix(vCol,wheat>0.5?vec3(0.78,0.64,0.36):vec3(0.6,0.55,0.36),t*t*(wheat>0.5?0.5:0.3*step(0.55,rnd))); // golden heads, some dry grass tips
         vec4 mvPosition=viewMatrix*vec4(wp.x+q.x,gh+q.y,wp.y+q.z,1.0);gl_Position=projectionMatrix*mvPosition;
         #include <fog_vertex>
       }`,
@@ -497,14 +526,80 @@ function renderFrame(){if(grade){grade.uniforms.uStorm.value=game.storm;grade.un
 
 // ================= WORLD PROPS =================
 let worldGrp=null, props=[], solids=[], cows=[], zones=[], spinners=[], totalValue=0;
+// stop sign: red octagon (canvas) on a post, facing +z; grey back
+const STOP=(()=>{const c=document.createElement('canvas');c.width=c.height=128;const x=c.getContext('2d');
+  const oct=(r,col)=>{x.fillStyle=col;x.beginPath();for(let i=0;i<8;i++){const a=(i+.5)/8*6.283;x.lineTo(64+Math.cos(a)*r,64+Math.sin(a)*r)}x.closePath();x.fill()};
+  oct(63,'#f4f4f0');oct(57,'#b81f1f');x.fillStyle='#f4f4f0';x.font='bold 30px Arial, sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillText('STOP',64,66);
+  const tx=new THREE.CanvasTexture(c);tx.anisotropy=4;
+  return {face:new THREE.MeshLambertMaterial({map:tx}),back:M(0x8d9093),post:M(0x9a9c9e),geo:new THREE.CircleGeometry(.46,8,Math.PI/8)}})();
+function mkStop(){const g=new THREE.Group();g.rotation.order='YXZ';cyl(.04,2.5,0x9a9c9e,0,1.25,0,g);
+  const f=new THREE.Mesh(STOP.geo,STOP.face);f.position.set(0,2.25,.05);const b=new THREE.Mesh(STOP.geo,STOP.back);b.position.set(0,2.25,.04);b.rotation.y=Math.PI;
+  f.castShadow=true;g.add(f,b);return g}
 function addProp(obj,x,z,o){obj.position.set(x,hAt(x,z),z);worldGrp.add(obj);const p=Object.assign({obj,x,z,alive:true,inAir:false,tough:1,value:0,r:1,h:3},o);props.push(p);if(p.solid)solids.push(p);if(p.animal)cows.push(p);totalValue+=p.value;if(obj.userData.model)swapProp(p);return p}
 function mkBarn(){const g=new THREE.Group();box(10,6,14,0xa3352b,0,3,0,g);prism(10.8,4.4,14.6,0x4a4440,0,6,0,g);box(4.4,4.6,.2,0xf2efe6,0,2.3,7.05,g);box(.4,4.6,.25,0xa3352b,0,2.3,7.1,g);box(2.2,1.6,.2,0xf2efe6,0,7.3,7.1,g);return g}
 function mkHouse(){const g=new THREE.Group();const col=pick([0xe8e1cf,0xd8c9a3,0xc9d6df,0xf1e7d0,0xb9d0b0]);box(8,4.6,7,col,0,2.3,0,g);prism(8.8,3,7.6,pick([0x5a4a42,0x3e4a56,0x6b3b30]),0,4.6,0,g);box(1.3,2.4,.15,0x6b4a2b,0,1.2,3.55,g);box(1.3,1.1,.15,0x2b3440,-2.4,2.6,3.55,g);box(1.3,1.1,.15,0x2b3440,2.4,2.6,3.55,g);box(.9,2.4,.9,0x7a4a3a,2.4,6.6,-1.4,g);g.userData.col=col;return g}
 function mkSilo(){const g=new THREE.Group();cyl(2.6,14,0xb9bdbf,0,7,0,g);mesh(DOME,0x8f969b,2.65,2.2,2.65,0,14,0,g);cyl(2.65,.3,0x8f969b,0,4.5,0,g);cyl(2.65,.3,0x8f969b,0,9.5,0,g);return g}
+// ---- trees: a trunk with branches and clumps of leaf cards (canvas leaf textures) that sway in the wind.
+// A few variants are built once (Math.random, not R(), so the seeded layout never moves) and shared by every tree.
+const TREES=(()=>{
+  const tex=(draw)=>{const c=document.createElement('canvas');c.width=c.height=256;const x=c.getContext('2d');draw(x);const t=new THREE.CanvasTexture(c);t.anisotropy=4;return t};
+  const leafTex=tex(x=>{for(let i=0;i<520;i++){const a=Math.random()*6.283,r=Math.pow(Math.random(),.6)*118,px=128+Math.cos(a)*r,py=128+Math.sin(a)*r;
+    x.fillStyle=`hsl(${75+Math.random()*30},${32+Math.random()*22}%,${30+Math.random()*24+(r<60?0:6)}%)`;x.save();x.translate(px,py);x.rotate(Math.random()*6.283);
+    x.beginPath();x.ellipse(0,0,4+Math.random()*4,2+Math.random()*2,0,0,6.283);x.fill();x.restore()}});
+  const needleTex=tex(x=>{x.lineCap='round';for(let i=0;i<900;i++){const px=Math.random()*256,py=Math.random()*200,l=14+Math.random()*30,a=1.2+Math.random()*.8+(px-128)/400;
+    x.strokeStyle=`hsl(${115+Math.random()*30},${25+Math.random()*20}%,${22+Math.random()*18}%)`;x.lineWidth=1.5+Math.random()*1.5;x.beginPath();x.moveTo(px,py);x.lineTo(px+Math.cos(a)*l,py+Math.sin(a)*l);x.stroke()}});
+  const leafMat=(map)=>{const m=new THREE.MeshLambertMaterial({map,vertexColors:true,alphaTest:.45,side:THREE.DoubleSide});
+    m.onBeforeCompile=sh=>{sh.uniforms.uTime=GU.uTime;sh.uniforms.uWind=GU.uWind;
+      sh.vertexShader='uniform float uTime,uWind;\n'+sh.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+        float ph=modelMatrix[3].x*0.37+modelMatrix[3].z*0.23,k=max(position.y-1.5,0.0)*(0.012+uWind*0.05);
+        transformed.x+=sin(uTime*(1.3+uWind*2.0)+ph+position.y*0.3)*k+sin(uTime*4.1+position.x*2.0+ph)*0.03*(1.0+uWind*3.0);
+        transformed.z+=cos(uTime*(1.1+uWind*1.8)+ph*1.3)*k*0.7;`)};
+    return m};
+  const MAT={leaf:leafMat(leafTex),needle:leafMat(needleTex),bark:new THREE.MeshLambertMaterial({color:0x4a3a2c}),barkP:new THREE.MeshLambertMaterial({color:0x5a4130})};
+  const depth=map=>new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking,map,alphaTest:.45,side:THREE.DoubleSide});
+  MAT.leafD=depth(leafTex);MAT.needleD=depth(needleTex);
+  // merge non-indexed pieces into one geometry
+  const merge=parts=>{let n=0;for(const p of parts)n+=p.attributes.position.count;const P=new Float32Array(n*3),N=new Float32Array(n*3),U=new Float32Array(n*2),C=new Float32Array(n*3);let o=0;
+    for(const p of parts){const c=p.attributes.position.count;P.set(p.attributes.position.array,o*3);N.set(p.attributes.normal.array,o*3);if(p.attributes.uv)U.set(p.attributes.uv.array,o*2);
+      if(p.attributes.color)C.set(p.attributes.color.array,o*3);else C.fill(1,o*3,(o+c)*3);o+=c}
+    const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(P,3));g.setAttribute('normal',new THREE.BufferAttribute(N,3));g.setAttribute('uv',new THREE.BufferAttribute(U,2));g.setAttribute('color',new THREE.BufferAttribute(C,3));g.computeBoundingSphere();return g};
+  const limb=(a,b,r0,r1)=>{const d=new THREE.Vector3().subVectors(b,a),L=d.length(),g=new THREE.CylinderGeometry(r1,r0,L,7,1,true).toNonIndexed();
+    g.applyMatrix4(new THREE.Matrix4().compose(a.clone().addScaledVector(d,.5),new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize()),new THREE.Vector3(1,1,1)));return g};
+  // a leaf clump: 3 crossed cards, shaded darker toward the inside/bottom of the crown (fake ambient occlusion)
+  const clump=(c,size,shade,droop)=>{const parts=[];
+    for(let k=0;k<3;k++){const g=new THREE.PlaneGeometry(size,size).toNonIndexed();
+      const q=new THREE.Quaternion().setFromEuler(new THREE.Euler(droop?rand(-.3,.3)+(k?0:-1.2):rand(0,6.28),k*1.047+rand(0,1),droop?0:rand(0,6.28)));
+      g.applyMatrix4(new THREE.Matrix4().compose(c,q,new THREE.Vector3(1,1,1)));
+      const col=new Float32Array(g.attributes.position.count*3);for(let i=0;i<col.length;i+=3){const v=shade*rand(.85,1.1);col[i]=v*rand(.95,1.05);col[i+1]=v;col[i+2]=v*.9}
+      g.setAttribute('color',new THREE.BufferAttribute(col,3));parts.push(g)}
+    return parts};
+  const oak=()=>{const wood=[],leaves=[],V=(x,y,z)=>new THREE.Vector3(x,y,z),H=8,top=V(rand(-.3,.3),H*.55,rand(-.3,.3));
+    wood.push(limb(V(0,-.3,0),top,.42,.26));
+    const tips=[];for(let i=0;i<6;i++){const a=i/6*6.283+rand(-.3,.3),from=V(0,rand(2.6,3.6),0).lerp(top,.5),tip=V(Math.cos(a)*rand(1.8,2.8),rand(4.6,6.6),Math.sin(a)*rand(1.8,2.8));wood.push(limb(from,tip,.2,.07));tips.push(tip)}
+    const cx=V(0,5.4,0),R3=V(3.1,2.2,3.1);
+    for(let i=0;i<70;i++){const u=Math.random(),th=Math.random()*6.283,ph=Math.acos(rand(-.7,1)),rr0=Math.pow(u,.4);
+      const p=V(Math.sin(ph)*Math.cos(th)*R3.x*rr0,Math.cos(ph)*R3.y*rr0,Math.sin(ph)*Math.sin(th)*R3.z*rr0).add(cx);
+      if(i<12)p.copy(tips[i%6]).add(V(rand(-.6,.6),rand(-.3,.6),rand(-.6,.6)));
+      const outer=rr0,shade=.7+.4*outer*(.6+.4*clamp((p.y-3.5)/4,0,1));leaves.push(...clump(p,rand(1.6,2.4),shade,false))}
+    return {wood:merge(wood),leaves:merge(leaves),mat:MAT.leaf,dmat:MAT.leafD,bark:MAT.bark}};
+  const pine=()=>{const wood=[],leaves=[],V=(x,y,z)=>new THREE.Vector3(x,y,z),H=9;wood.push(limb(V(0,-.3,0),V(0,H,0),.3,.05));
+    for(let tier=0;tier<9;tier++){const y=1.6+tier*(H-2)/9,rad=2.4*(1-tier/9)+.3,n=Math.max(4,Math.round(rad*4));
+      for(let i=0;i<n;i++){const a=i/n*6.283+tier*.7+rand(-.2,.2),p=V(Math.cos(a)*rad*.55,y,Math.sin(a)*rad*.55);
+        const g=new THREE.PlaneGeometry(rad*1.1+.4,1.6).toNonIndexed();g.translate(rad*.55+.2,0,0);
+        g.applyMatrix4(new THREE.Matrix4().compose(V(0,y,0),new THREE.Quaternion().setFromEuler(new THREE.Euler(rand(-.4,.4),-a,-.35,'YXZ')),V(1,1,1)));
+        const col=new Float32Array(g.attributes.position.count*3),sh=.75+.35*tier/9;for(let j=0;j<col.length;j+=3){col[j]=sh*.9;col[j+1]=sh;col[j+2]=sh}
+        g.setAttribute('color',new THREE.BufferAttribute(col,3));leaves.push(g)}}
+    return {wood:merge(wood),leaves:merge(leaves),mat:MAT.needle,dmat:MAT.needleD,bark:MAT.barkP}};
+  return {oak:[oak(),oak(),oak(),oak()],pine:[pine(),pine()]};
+})();
+function treeMesh(v,g){const w=new THREE.Mesh(v.wood,v.bark),l=new THREE.Mesh(v.leaves,v.mat);w.castShadow=l.castShadow=true;w.receiveShadow=l.receiveShadow=true;l.customDepthMaterial=v.dmat;g.add(w,l)}
 function mkTree(){const g=new THREE.Group();g.rotation.order='YXZ';const greens=[0x3f6b2a,0x4f7d32,0x35602a,0x587f2e];
   if(R()<.35){cyl(.3,2,0x5d4127,0,1,0,g);mesh(CONE,pick([0x2f5a2c,0x2a4f2a]),2.4,7,2.4,0,5,0,g);useModel(g,'pine')}
   else{cyl(.38,2.6,0x6b4a2b,0,1.3,0,g);const s=rr(2.2,3.2);mesh(BLOB,pick(greens),s,s*.9,s,0,3+s*.7,0,g);if(R()<.6)mesh(BLOB,pick(greens),s*.7,s*.6,s*.7,s*.5,3.4+s*.5,s*.3,g);useModel(g,'oak');g.userData.modelScale=s/2.7}
-  g.rotation.y=R()*6.28;if(g.userData.model==='pine')g.userData.modelScale=.85+(g.rotation.y*7%1)*.3;return g}
+  g.rotation.y=R()*6.28;if(g.userData.model==='pine')g.userData.modelScale=.85+(g.rotation.y*7%1)*.3;
+  const pine=g.userData.model==='pine',sc=g.userData.modelScale||1,vs=TREES[pine?'pine':'oak'];
+  for(const ch of [...g.children])g.remove(ch);delete g.userData.model; // no GLB swap: the built tree replaces it
+  const t=new THREE.Group();t.scale.setScalar(sc);treeMesh(vs[Math.floor(g.rotation.y*13.7)%vs.length],t);g.add(t);return g}
 function mkHay(){const g=new THREE.Group();const m=mesh(CYL,0xd9bf63,1.1,1.7,1.1,0,1.1,0,g);m.rotation.z=Math.PI/2;g.rotation.y=R()*6.28;return useModel(g,'hay')}
 function mkPole(){const g=new THREE.Group();mesh(CYL,0x6b5235,.17,10,.17,0,5,0,g);box(3.4,.22,.22,0x6b5235,0,9.2,0,g);return g}
 function mkCow(){const g=new THREE.Group();const body=R()<.3?0x6b4a33:0xf4f1ea;box(2.2,1.1,1.05,body,0,1.35,0,g);box(.8,.75,.7,0x222222,1.35,1.75,0,g);box(.7,.5,.08,0x222222,-.2,1.5,.54,g);box(.25,.18,.5,0xe9a2a0,1.78,1.55,0,g);
@@ -551,8 +646,6 @@ const PROP_MODELS={
   church:{file:'models/church.glb',fit:{d:18},col:0xe9e4d8,box:true},
   gas:{file:'models/gas-station.glb',fit:{d:18},col:0xd8d4cc,box:true},
   gasWreck:{file:'models/gas-station-destroyed.glb',like:'gas'},   // Meshy: same origin and scale as the intact station, never re-centre it
-  oak:{file:'models/tree-leafy.glb',fit:{h:8}},
-  pine:{file:'models/tree-pine.glb',fit:{h:9}},
   hay:{file:'models/hay-bale.glb',fit:{h:2.2}},
   pole:{file:'models/power-pole.glb',fit:{h:10}},
   windmill:{file:'models/windmill.glb',fit:{h:13}},               // its "blades" node spins on z
@@ -654,6 +747,11 @@ function buildWorld(seed){
   for(let i=0;i<45;i++){const x=rr(-380,380),z=rr(-380,380);if(clearOf(x,z))addProp(mkHay(),x,z,{kind:'hay',r:1.2,value:.1})}
   for(let zz=-380;zz<=380;zz+=32){if(Math.abs(zz)<14||Math.abs(zz+150)<14)continue;addProp(useModel(mkPole(),'pole'),7.5,zz,{kind:'pole',r:.5,value:.2,h:10})}
   for(let xx=-380;xx<=380;xx+=32){if(Math.abs(xx)<14||Math.abs(xx-150)<14||Math.abs(xx-HQ.x)<30)continue;addProp(useModel(mkPole(),'pole',Math.PI/2),xx,7.5,{kind:'pole',r:.5,value:.2,h:10})}
+  // stop signs on the right of every road coming into a junction (fixed spots, no R())
+  const jn=[[0,0,5,5],[150,0,5,5],[0,-150,5,5]];
+  for(const x of [80,115,150,185,220])for(const z of [-80,-115,-150,-185,-220])jn.push([x,z,x===150?5:4,z===-150?5:4]);
+  for(const [x,z,vh,hh] of jn)for(const [sx,sz,ry] of [[x-vh-1.2,z-hh-2,Math.PI],[x+vh+1.2,z+hh+2,0],[x-vh-2,z+hh+1.2,-Math.PI/2],[x+vh+2,z-hh-1.2,Math.PI/2]]){
+    const o=mkStop();o.rotation.y=ry;addProp(o,sx,sz,{kind:'pole',r:.3,value:.1,h:2.5})}
   groundDirty=true;
 }
 
@@ -1616,7 +1714,8 @@ function commonUpdate(dt,live){
   
   // storm mood
   let s=0;for(const t of tornados)if(!t.dying){const d=Math.hypot(camera.position.x-t.x,camera.position.z-t.z);s+=t.fx*(.35+.65*clamp(1-d/350,0,1))}game.storm=lerp(game.storm,clamp(s/4,0,1),1-Math.exp(-.5*dt));
-  skyMat.uniforms.uTop.value.copy(SKY_TOP_CALM).lerp(SKY_TOP_STORM,game.storm);skyMat.uniforms.uHor.value.copy(HOR_CALM).lerp(HOR_STORM,game.storm);skyMat.uniforms.uStorm.value=game.storm;skyMat.uniforms.uTime.value=game.time;skyMat.uniforms.uFlash.value=game.flash;scene.fog.color.copy(skyMat.uniforms.uHor.value);scene.background.copy(scene.fog.color);const zf=game.mode==='rampage'?(R_ST.zoom||0):0;scene.fog.far=400-game.storm*150+zf*140;scene.fog.near=70-game.storm*30+zf*60;sky.position.copy(camera.position);updateRain(dt,camera.position.x,camera.position.z);sun.intensity=.65-game.storm*.3;
+  skyMat.uniforms.uTop.value.copy(SKY_TOP_CALM).lerp(SKY_TOP_STORM,game.storm);skyMat.uniforms.uHor.value.copy(HOR_CALM).lerp(HOR_STORM,game.storm);skyMat.uniforms.uStorm.value=game.storm;skyMat.uniforms.uTime.value=game.time;skyMat.uniforms.uFlash.value=game.flash;scene.fog.color.copy(skyMat.uniforms.uHor.value);scene.background.copy(scene.fog.color);const zf=game.mode==='rampage'?(R_ST.zoom||0):0;scene.fog.far=400-game.storm*150+zf*140;scene.fog.near=70-game.storm*30+zf*60;sky.position.copy(camera.position);updateRain(dt,camera.position.x,camera.position.z);
+  GU.uTime.value=game.time;GU.uWind.value=Math.max(game.storm*.6,rainLevel);GU.uSkyCol.value.copy(scene.fog.color);GU.uWet.value+=(Math.max(rainLevel*1.4,game.storm*.5)-GU.uWet.value)*(1-Math.exp(-dt*(rainLevel>GU.uWet.value?.4:.03)));GU.uWet.value=clamp(GU.uWet.value,0,1);sun.intensity=.65-game.storm*.3;
   game.lightT-=dt;if(game.lightT<=0&&tornados.length){lightning();game.lightT=rand(5,13)}
   game.flash=Math.max(0,game.flash-dt*5);hemi.intensity=.8-game.storm*.35+game.flash*2;
   for(let i=bolts.length-1;i>=0;i--){bolts[i].life-=dt;if(bolts[i].life<=0){scene.remove(bolts[i].line);bolts[i].line.geometry.dispose();bolts.splice(i,1)}}
