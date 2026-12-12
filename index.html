@@ -414,13 +414,26 @@ function makeGrass(){
 grass=makeGrass();
 
 // ================= GLOW (bloom) & GRAPHICS QUALITY =================
-let composer=null,bloom=null;
+let composer=null,bloom=null,grade=null;
+// storm-photo look: flat greenish-grey light, less colour as the storm closes in, soft contrast, film grain, dark corners
+const GRADE={uniforms:{tDiffuse:{value:null},uStorm:{value:0},uTime:{value:0}},
+  vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
+  fragmentShader:`uniform sampler2D tDiffuse;uniform float uStorm,uTime;varying vec2 vUv;
+  void main(){vec3 c=texture2D(tDiffuse,vUv).rgb;
+    float l=dot(c,vec3(0.299,0.587,0.114));
+    c=mix(c,vec3(l)*vec3(0.94,1.0,0.96),0.22+0.33*uStorm);
+    c=mix(c,c*c*(3.0-2.0*c),0.3);
+    c*=1.0-0.4*pow(length(vUv-0.5)*1.3,2.6);
+    c+=(fract(sin(dot(vUv*vec2(1731.0,977.0)+fract(uTime)*91.0,vec2(12.9898,78.233)))*43758.5453)-0.5)*0.045;
+    gl_FragColor=vec4(c,1.0);}`};
 function setupComposer(){
   if(!THREE.EffectComposer||!THREE.RenderPass||!THREE.UnrealBloomPass)return;
   try{
     const rt=renderer.capabilities.isWebGL2&&THREE.WebGLMultisampleRenderTarget?new THREE.WebGLMultisampleRenderTarget(innerWidth,innerHeight,{format:THREE.RGBAFormat}):undefined;
     composer=new THREE.EffectComposer(renderer,rt);composer.addPass(new THREE.RenderPass(scene,camera));
-    bloom=new THREE.UnrealBloomPass(new THREE.Vector2(innerWidth,innerHeight),.5,.4,.9);composer.addPass(bloom);composer.setSize(innerWidth,innerHeight);
+    bloom=new THREE.UnrealBloomPass(new THREE.Vector2(innerWidth,innerHeight),.5,.4,.9);composer.addPass(bloom);
+    if(THREE.ShaderPass){grade=new THREE.ShaderPass(GRADE);composer.addPass(grade)}
+    composer.setSize(innerWidth,innerHeight);
   }catch(e){composer=null}
 }
 setupComposer();
@@ -436,7 +449,7 @@ function applyQuality(q){
   document.querySelectorAll('[data-q]').forEach(b=>b.classList.toggle('sel',b.dataset.q===q));
 }
 addEventListener('resize',()=>{if(composer)composer.setSize(innerWidth,innerHeight)});
-function renderFrame(){if(composer&&quality==='high')composer.render();else renderer.render(scene,camera)}
+function renderFrame(){if(grade){grade.uniforms.uStorm.value=game.storm;grade.uniforms.uTime.value=game.time}if(composer&&quality==='high')composer.render();else renderer.render(scene,camera)}
 
 // ================= WORLD PROPS =================
 let worldGrp=null, props=[], solids=[], cows=[], zones=[], spinners=[], totalValue=0;
@@ -708,8 +721,14 @@ float vnoise(vec3 x){vec3 i=floor(x);vec3 f=fract(x);f=f*f*(3.0-2.0*f);
             mix(mix(hash3(i+vec3(0,0,1)),hash3(i+vec3(1,0,1)),f.x),mix(hash3(i+vec3(0,1,1)),hash3(i+vec3(1,1,1)),f.x),f.y),f.z);}
 float fbm(vec3 p){float v=0.,a=.5;for(int i=0;i<4;i++){v+=a*vnoise(p);p=p*2.07+vec3(1.7,9.2,3.1);a*=.5;}return v;}
 `;
+const BEND_GLSL=`
+uniform float uBS,uBF,uBP,uK,uOut; uniform vec2 uLag;
+vec2 bendXZ(float bh,float t){float pw=pow(bh,uBP),k=pw*uK*(1.0+1.5*uOut),bf=uBF*(1.0+uOut);
+  return vec2(sin(t*0.55+uBS+bh*bf)*k+uLag.x*pw, cos(t*0.45+uBS*1.3+bh*bf*0.833)*k+uLag.y*pw);}
+`;
 const STORM_VERT=`
-uniform float uOut,uTime,uSeed,uBS,uR,uBase,uFlare,uPow,uBF,uBP,uK,uKind,uY0,uYH,uWob; uniform vec2 uLag;
+uniform float uTime,uSeed,uR,uBase,uFlare,uPow,uKind,uY0,uYH,uWob,uPad;
+${BEND_GLSL}
 varying vec2 vA; varying vec3 vN; varying vec3 vWP;
 #include <fog_pars_vertex>
 void main(){
@@ -719,10 +738,10 @@ void main(){
   else if(uKind<2.5){ r=uR*9.0; bh=1.0; }
   else { r=uR*14.0*h; bh=1.0; }
   float wob=1.0+uWob*(sin(a*3.0+uTime*2.3+h*9.0)*0.07+sin(a*5.0-uTime*3.1+h*17.0)*0.045+sin(a*2.0+uTime*1.1-h*4.0)*0.05);
-  r*=wob;
-  float pw=pow(bh,uBP),k=pw*uK*(1.0+1.5*uOut),bf=uBF*(1.0+uOut);
+  r*=wob*uPad;
   float y=(uKind>2.5)?uY0-(1.0-h)*4.0:uY0+h*uYH;
-  vec3 p=vec3(cos(a)*r+sin(uTime*0.55+uBS+bh*bf)*k+uLag.x*pw, y, sin(a)*r+cos(uTime*0.45+uBS*1.3+bh*bf*0.833)*k+uLag.y*pw);
+  vec2 b=bendXZ(bh,uTime);
+  vec3 p=vec3(cos(a)*r+b.x, y, sin(a)*r+b.y);
   vA=vec2(a,h); vN=vec3(cos(a),0.0,sin(a));
   vec4 wp=modelMatrix*vec4(p,1.0); vWP=wp.xyz;
   vec4 mvPosition=viewMatrix*wp; gl_Position=projectionMatrix*mvPosition;
@@ -739,10 +758,12 @@ void main(){
   vec3 Vh=normalize(vec3(V.x,0.0,V.z)+1e-4);
   float facing=abs(dot(vN,Vh));
   float aa=a+uTime*uSpin*(1.7-h*0.9);
-  float n=fbm(vec3(cos(aa)*1.6,sin(aa)*1.6,h*5.0-uTime*0.7+uSeed));
+  float n=fbm(vec3(cos(aa)*1.6,sin(aa)*1.6,h*5.0-uTime*(uKind<0.5?1.1:0.7)+uSeed));
   float stri=vnoise(vec3(cos(aa+h*5.0)*5.0,sin(aa+h*5.0)*5.0,h*1.5+uSeed));
   float alpha; vec3 col;
-  float lit=0.55+0.45*max(0.0,dot(vN,normalize(vec3(uLight.x,0.0,uLight.z))));
+  float lit=0.4+0.75*max(0.0,dot(vN,normalize(vec3(uLight.x,0.0,uLight.z))));
+  float back=max(0.0,dot(-V,uLight)); // looking toward the sun: silver edges, dark middle
+  float rim=pow(1.0-facing,2.0)*back;
   if(uKind<0.5){
     float dens=smoothstep(0.22,0.72,n*0.85+stri*0.3);
     alpha=dens*mix(0.25,1.0,pow(facing,0.7))*uDens;
@@ -750,11 +771,11 @@ void main(){
     alpha*=smoothstep(0.0,0.04+0.1*n,h)*(1.0-smoothstep(0.88,1.0,h)); // ragged gap at the ground where dust takes over
     if(uOut>0.4){float m=(uOut-0.4)*1.25;alpha*=smoothstep(m-0.1,m+0.1,vnoise(vec3(h*7.0,uSeed,uTime*0.2)));} // rope-out: twists first, then breaks into pieces
     alpha*=smoothstep(1.0-uGrow-0.04,1.0-uGrow+0.04,h);
-    col=mix(uColLow,uColHigh,smoothstep(0.0,0.45,h))*(0.7+0.6*n)*lit;
+    col=mix(uColLow,uColHigh,smoothstep(0.0,0.45,h))*(0.7+0.6*n)*lit*(1.0-0.35*back*facing)+uColHigh*rim*1.1;
   } else if(uKind<1.5){
     float dens=smoothstep(0.3,0.65,n);
     alpha=dens*smoothstep(n*0.5,n*0.5+0.3,h)*(1.0-smoothstep(0.55,1.0,h))*mix(0.25,1.0,pow(facing,1.5))*uDens;
-    col=uColHigh*(0.6+0.5*n)*lit;
+    col=uColHigh*(0.6+0.5*n)*lit+uColHigh*rim*0.6;
   } else if(uKind<2.5){
     float s=vnoise(vec3(a*38.0,vWP.y*0.06+uTime*2.5,uSeed));
     float sheet=smoothstep(0.35,0.75,fbm(vec3(a*3.0,vWP.y*0.01,uTime*0.1+uSeed)));
@@ -770,15 +791,61 @@ void main(){
   gl_FragColor=vec4(col,clamp(alpha*uOpacity,0.0,1.0));
   #include <fog_fragment>
 }`;
+const VOL_FRAG=`
+uniform float uTime,uSeed,uR,uBase,uFlare,uPow,uY0,uYH,uGrow,uOpacity,uSpin,uDens,uFlash,uTint,uPad;
+uniform vec3 uLight,uColLow,uColHigh,uOrigin;
+varying vec3 vWP;
+${NOISE_GLSL}
+${BEND_GLSL}
+#include <fog_pars_fragment>
+float rAt(float h){return uR*(uBase+uFlare*pow(clamp(h,0.0,1.0),uPow))*(1.0-0.6*uOut);}
+float dens(vec3 p,bool hi){
+  float h=(p.y-uY0)/uYH; if(h<0.0||h>1.0)return 0.0;
+  float r=rAt(h); vec2 q=(p.xz-bendXZ(h,uTime))/r; float d=length(q); if(d>1.5)return 0.0;
+  float th=uTime*uSpin*(1.7-h*0.9)+h*5.0; float c=cos(th),s=sin(th); q=vec2(c*q.x-s*q.y,s*q.x+c*q.y); // helical striations that spin
+  vec3 np=vec3(q*2.2,p.y/(uR*0.6)-uTime*1.3+uSeed); // and climb
+  float n=hi?fbm(np):vnoise(np);
+  float a=(1.0-smoothstep(0.3,1.0,d+(n-0.5)*1.1))*(0.25+1.5*n);
+  a*=smoothstep(0.0,0.04+0.1*n,h)*(1.0-smoothstep(0.9,1.0,h));
+  a*=smoothstep(1.0-uGrow-0.04,1.0-uGrow+0.04,h);
+  if(uOut>0.4){float m=(uOut-0.4)*1.25;a*=smoothstep(m-0.1,m+0.1,vnoise(vec3(h*7.0,uSeed,uTime*0.2)));}
+  return a*uDens;
+}
+void main(){
+  vec3 ro=cameraPosition-uOrigin,pe=vWP-uOrigin,rd=pe-ro; float t1=length(rd); rd/=t1;
+  float he=clamp((pe.y-uY0)/uYH,0.0,1.0);
+  float t0=max(0.0,t1-min(6.0*uPad*rAt(he)+6.0,2.0*uPad*uR*(uBase+uFlare)));
+  float st=(t1-t0)/float(STEPS);
+  float tt=t0+st*fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453); // dither hides banding
+  float mu=dot(rd,uLight), ph=0.5+1.5*pow(max(mu,0.0),6.0); // glows when you look toward the sun through it
+  float T=1.0; vec3 acc=vec3(0.0);
+  for(int i=0;i<STEPS;i++){
+    vec3 p=ro+rd*tt; float d=dens(p,true);
+    if(d>0.01){
+      float h=(p.y-uY0)/uYH, r=rAt(h);
+      float sh=exp(-2.6*dens(p+uLight*r*0.8,false)); // self-shadow: one look toward the sun
+      vec3 alb=mix(uColLow,uColHigh,smoothstep(0.0,0.45,h));
+      float dd=length((p.xz-bendXZ(h,uTime)))/r; // outer parts get more sky light
+      vec3 c=alb*(0.3+0.5*dd+1.5*sh*ph);
+      float a=1.0-exp(-d*st/(r*0.7));
+      acc+=T*a*c; T*=1.0-a; if(T<0.02)break;
+    }
+    tt+=st;
+  }
+  float A=1.0-T; vec3 col=acc/max(A,1e-3);
+  col=mix(col,vec3(0.72,0.86,1.0)*0.75,uTint*0.6)+uFlash*0.35;
+  gl_FragColor=vec4(col,clamp(A*uOpacity,0.0,1.0));
+  #include <fog_fragment>
+}`;
 const STORM_GEO=(()=>{const g=new THREE.CylinderGeometry(1,1,1,72,48,true);g.translate(0,.5,0);return g})();
 const RAIN_GEO=(()=>{const g=new THREE.CylinderGeometry(1,1,1,48,8,true,0,Math.PI*1.4);g.translate(0,.5,0);return g})();
 const SUN_DIR=new THREE.Vector3(60,100,40).normalize();
 function stormMat(kind,o){
   return new THREE.ShaderMaterial({uniforms:THREE.UniformsUtils.merge([THREE.UniformsLib.fog,{
     uTime:{value:0},uOut:{value:0},uSeed:{value:o.seed},uBS:{value:o.bs},uLag:{value:new THREE.Vector2()},uR:{value:1},uBase:{value:o.base||.3},uFlare:{value:o.flare??1.05},uPow:{value:o.pow??1.6},uBF:{value:o.bf??2.4},uBP:{value:o.bp??2},uK:{value:0},uKind:{value:kind},
-    uY0:{value:0},uYH:{value:1},uWob:{value:o.wob??1},uGrow:{value:0},uOpacity:{value:1},uSpin:{value:o.spin||2.2},uTint:{value:0},
+    uY0:{value:0},uYH:{value:1},uWob:{value:o.wob??1},uPad:{value:o.pad||1},uOrigin:{value:new THREE.Vector3()},uGrow:{value:0},uOpacity:{value:1},uSpin:{value:o.spin||2.2},uTint:{value:0},
     uDens:{value:o.dens??1},uFlash:{value:0},uLight:{value:SUN_DIR},uColLow:{value:new THREE.Color(o.low||0x4a4038)},uColHigh:{value:new THREE.Color(o.high||0x6c7178)}}]),
-    vertexShader:STORM_VERT,fragmentShader:STORM_FRAG,transparent:true,depthWrite:false,side:THREE.DoubleSide,fog:true});
+    vertexShader:STORM_VERT,fragmentShader:o.vol?VOL_FRAG:STORM_FRAG,defines:o.vol?{STEPS:36}:{},transparent:true,depthWrite:false,side:o.vol?THREE.BackSide:THREE.DoubleSide,fog:true});
 }
 // EF10 "mega" tornado (a kid-requested special): sized like an EF7.5, nearly black, but its wind, damage and scan
 // difficulty use fx=6 and its power fits one dually tank, so it stays beatable. It can wreck anything (tough<=ef).
@@ -796,12 +863,15 @@ function makeTornado(ef,x,z,seed){
   ef=vis; // the rest of this function only uses ef for looks
   t.power=t.maxPower;
   // dust / debris cloud and outer wisps (soft sprites)
-  const n=t.n=700+ef*230;
+  // types: 1 dust cloud, 0 outer wisps, 2 dust dragged in along the ground, 3 small suction whirls inside EF4+ dust
+  const nb=700+ef*230,ni=120+ef*30,nv=ef>=4?4*45:0,n=t.n=nb+ni+nv;
   const pos=new Float32Array(n*3),col=new Float32Array(n*3);
   t.type=new Uint8Array(n);t.hh=new Float32Array(n);t.aa=new Float32Array(n);t.jj=new Float32Array(n);t.sp=new Float32Array(n);
   for(let i=0;i<n;i++){
     t.aa[i]=Math.random()*6.283;t.sp[i]=rand(.7,1.3);
-    if(i<n*.72){t.type[i]=1;t.hh[i]=Math.random()*.16;t.jj[i]=rand(.7,2.1);const s=rand(.8,1.2);col.set([.5*s,.43*s,.34*s],i*3)}
+    if(i>=nb+ni){t.type[i]=3;t.hh[i]=Math.random();t.jj[i]=(i-nb-ni)%4;const s=rand(.75,1);col.set([.4*s,.34*s,.27*s],i*3)}
+    else if(i>=nb){t.type[i]=2;t.hh[i]=Math.random();const s=rand(.9,1.15);col.set([.56*s,.49*s,.39*s],i*3)}
+    else if(i<nb*.72){t.type[i]=1;t.hh[i]=Math.random()*.16;t.jj[i]=rand(.7,2.1);const s=rand(.8,1.2);col.set([.5*s,.43*s,.34*s],i*3)}
     else{t.type[i]=0;t.hh[i]=Math.random();t.jj[i]=rand(1.0,1.35);const s=rand(.28,.4);col.set([s,s*.97,s*.93],i*3)}
   }
   const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.BufferAttribute(pos,3));geo.setAttribute('color',new THREE.BufferAttribute(col,3));
@@ -823,9 +893,12 @@ function makeTornado(ef,x,z,seed){
     {m:new THREE.Mesh(RAIN_GEO,stormMat(2,{...sh,seed:s+9,dens:t.rope?.35:.8,high:0x7a838c,wob:.2})),kind:'rain'},
     {m:new THREE.Mesh(RAIN_GEO,stormMat(2,{...sh,seed:s+9,dens:t.rope?.35:.8,high:0x7a838c,wob:.2})),kind:'rain',back:true},
   ];
+  // the 3D (raymarched) funnel for Fancy: same colours as the core, last in the list so morphFrom's layer indexes still match
+  const c0=t.layers[0].m.material.uniforms;
+  t.layers.push({m:new THREE.Mesh(STORM_GEO,stormMat(0,{...sh,seed:s,base:t.base,vol:true,pad:1.5,wob:0,spin:1.3,dens:t.mega?3:t.rope?1.6:1.3,low:c0.uColLow.value.getHex(),high:c0.uColHigh.value.getHex()})),kind:'core',rs:1,vol:true});
   // the rain curtain is split: its far wall (back faces) draws before the funnel, its near wall after, so rain behind never covers the funnel
   const rr=Math.random()*6.28;
-  t.layers.forEach((L,i)=>{L.m.frustumCulled=false;L.m.renderOrder=L.back?.5:2+i;L.m.rotation.y=L.kind==='rain'?rr:0;if(L.kind==='rain')L.m.material.side=L.back?THREE.BackSide:THREE.FrontSide});
+  t.layers.forEach((L,i)=>{L.m.frustumCulled=false;L.m.renderOrder=L.back?.5:L.vol?2:2+i;L.m.rotation.y=L.kind==='rain'?rr:0;if(L.kind==='rain')L.m.material.side=L.back?THREE.BackSide:THREE.FrontSide});
   t.pts.renderOrder=1;
   t.group=new THREE.Group();t.group.add(t.pts,t.specks,...t.layers.map(L=>L.m));t.group.position.set(x,0,z);scene.add(t.group);
   tornados.push(t);return t;
@@ -848,6 +921,13 @@ function updateTornadoVisual(t,dt){
     if(t.type[i]===0){let h=t.hh[i]+dt*t.sp[i]*.12;if(h>1)h-=1;t.hh[i]=h;const a=(t.aa[i]+=dt*t.sp[i]*(3.2-h*1.8));
       if(h<cut||h>.92||(i%97)/97>=t.wisp){p[i3+1]=-999;continue} // ropes are a clean tube: no puffy wisps
       const rad=prof(h)*t.jj[i],pw=Math.pow(h,t.bp),kk=pw*kb;p[i3]=Math.sin(T0+h*bf)*kk+t.lx*pw+Math.cos(a)*rad;p[i3+1]=h*H;p[i3+2]=Math.cos(T1+h*bz)*kk+t.lz*pw+Math.sin(a)*rad;
+    }else if(t.type[i]===2){let r=t.hh[i]-dt*t.sp[i]*.2;if(r<0){r+=1;t.aa[i]=Math.random()*6.283}t.hh[i]=r;const a=(t.aa[i]+=dt*t.sp[i]*(.4+2.2*(1-r)*(1-r)));
+      if(t.grow<.85||t.dying){p[i3+1]=-999;continue}
+      const rad=R0*(.7+r*5)*t.dust;p[i3]=Math.cos(a)*rad;p[i3+1]=.4+(1-r)*(1-r)*R0*.6;p[i3+2]=Math.sin(a)*rad;
+    }else if(t.type[i]===3){let h=t.hh[i]+dt*t.sp[i]*.3;if(h>1)h-=1;t.hh[i]=h;const a=(t.aa[i]+=dt*t.sp[i]*9),k=t.jj[i];
+      if(t.grow<.85||t.dying){p[i3+1]=-999;continue}
+      const ca=game.time*1.6+k*1.571+t.seed,cr=R0*(.9+.25*Math.sin(game.time*.7+k*2)),rad=R0*.1*(.4+h*1.5);
+      p[i3]=Math.cos(ca)*cr+Math.cos(a)*rad;p[i3+1]=h*R0*2.2;p[i3+2]=Math.sin(ca)*cr+Math.sin(a)*rad;
     }else{let h=t.hh[i]+dt*t.sp[i]*.03;if(h>.16)h-=.16;t.hh[i]=h;const a=(t.aa[i]+=dt*t.sp[i]*(2.6-h*4));
       if(t.grow<.85||(t.dying&&t.dieT>1.4)){p[i3+1]=-999;continue}
       const rad=R0*t.jj[i]*(.75+h*5)*t.dust;p[i3]=Math.cos(a)*rad;p[i3+1]=h*H*.55+1;p[i3+2]=Math.sin(a)*rad}
@@ -857,7 +937,10 @@ function updateTornadoVisual(t,dt){
   for(let i=0;i<t.ns;i++){const i3=i*3;if(t.grow<.85||t.dying){sp[i3+1]=-999;continue}const a=(t.sa[i]+=dt*t.ssp[i]*(1.4-t.sh[i]));let h=t.sh[i]+dt*.04;if(h>.55)h=0;t.sh[i]=h;
     const rad=R0*t.sr[i]*(.6+h*2),pw=Math.pow(h,t.bp),kk=pw*kb;sp[i3]=Math.sin(T0+h*bf)*kk+t.lx*pw+Math.cos(a)*rad;sp[i3+1]=h*H+.5;sp[i3+2]=Math.cos(T1+h*bz)*kk+t.lz*pw+Math.sin(a)*rad}
   t.sgeo.attributes.position.needsUpdate=true;
+  const vq=quality==='high';
   for(const L of t.layers){const u=L.m.material.uniforms;
+    if(L.kind==='core')L.m.visible=!!L.vol===vq; // Fancy shows the 3D funnel, Fast the shells
+    if(L.vol)u.uOrigin.value.copy(t.group.position);
     u.uTime.value=game.time;u.uGrow.value=t.grow;u.uK.value=kb/(1+1.5*t.out);u.uBase.value=t.base;u.uFlare.value=t.flare;u.uPow.value=t.pow;u.uBF.value=t.bf;u.uBP.value=t.bp;u.uOut.value=t.out;u.uLag.value.set(t.lx,t.lz);u.uTint.value=t.tint;u.uFlash.value=game.flash;u.uOpacity.value=L.kind==='core'?die:Math.max(die,.0)*(t.dying?die:1);
     if(t.player&&L.kind!=='core')u.uOpacity.value*=.35; // your own tornado: thin out the cloud layers so you can see ahead
     if(L.kind==='core'){u.uR.value=R0*L.rs;u.uY0.value=0;u.uYH.value=H+4}
