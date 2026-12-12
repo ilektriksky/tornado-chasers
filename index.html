@@ -523,13 +523,22 @@ try{quality=localStorage.getItem('sc-quality')||(matchMedia('(pointer:coarse)').
 function applyQuality(q){
   quality=q;try{localStorage.setItem('sc-quality',q)}catch(e){}
   const hi=q==='high';
-  renderer.setPixelRatio(hi?Math.min(devicePixelRatio,2):Math.min(devicePixelRatio,1.25));renderer.setSize(innerWidth,innerHeight);
-  if(composer)composer.setSize(innerWidth,innerHeight);
+  setRes();
   grass.geometry.instanceCount=hi?GRASS_MAX:9000;
   const sm=hi?2048:1024;if(sun.shadow.mapSize.x!==sm){sun.shadow.mapSize.set(sm,sm);if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null}}
   document.querySelectorAll('[data-q]').forEach(b=>b.classList.toggle('sel',b.dataset.q===q));
 }
 addEventListener('resize',()=>{if(composer)composer.setSize(innerWidth,innerHeight)});
+// adaptive resolution: phones slow down when a big 3D funnel fills the screen, so trade pixels for frame rate
+let resScale=1,ftAvg=16,resT=0,resGood=0;
+function setRes(){const pr=(quality==='high'?Math.min(devicePixelRatio,2):Math.min(devicePixelRatio,1.25))*resScale;
+  renderer.setPixelRatio(pr);renderer.setSize(innerWidth,innerHeight);if(composer){composer.cpr0??=composer._pixelRatio;composer.setPixelRatio(composer.cpr0*resScale)}} // the composer's own ratio (1 with an MSAA target), scaled
+function adaptRes(ms,now){
+  ftAvg+=(Math.min(ms,100)-ftAvg)*.1;if(now-resT<1000)return;resT=now;
+  resGood=ftAvg<18.5?resGood+1:0; // 60 Hz screens never beat 16.7 ms, so "good" is anything near that
+  const s=ftAvg>22?Math.max(.5,resScale*.85):resGood>=5?Math.min(1,resScale*1.1):resScale; // below ~45 fps: drop; 5 s smooth: climb back
+  if(Math.abs(s-resScale)>.01){resScale=s;resGood=0;setRes()}
+}
 function renderFrame(){if(grade){grade.uniforms.uStorm.value=game.storm;grade.uniforms.uTime.value=game.time}if(composer&&quality==='high')composer.render();else renderer.render(scene,camera)}
 
 // ================= WORLD PROPS =================
@@ -1074,7 +1083,7 @@ function stormMat(kind,o){
     uTime:{value:0},uOut:{value:0},uSeed:{value:o.seed},uBS:{value:o.bs},uLag:{value:new THREE.Vector2()},uR:{value:1},uBase:{value:o.base||.3},uFlare:{value:o.flare??1.05},uPow:{value:o.pow??1.6},uBF:{value:o.bf??2.4},uBP:{value:o.bp??2},uK:{value:0},uKind:{value:kind},
     uY0:{value:0},uYH:{value:1},uWob:{value:o.wob??1},uPad:{value:o.pad||1},uOrigin:{value:new THREE.Vector3()},uGrow:{value:0},uOpacity:{value:1},uSpin:{value:o.spin||2.2},uTint:{value:0},
     uDens:{value:o.dens??1},uFlash:{value:0},uLight:{value:SUN_DIR},uColLow:{value:new THREE.Color(o.low||0x4a4038)},uColHigh:{value:new THREE.Color(o.high||0x6c7178)}}]),
-    vertexShader:STORM_VERT,fragmentShader:o.vol?VOL_FRAG:STORM_FRAG,defines:o.vol?{STEPS:36}:{},transparent:true,depthWrite:false,side:THREE.DoubleSide,fog:true});
+    vertexShader:STORM_VERT,fragmentShader:o.vol?VOL_FRAG:STORM_FRAG,defines:o.vol?{STEPS:matchMedia('(pointer:coarse)').matches?24:36}:{},transparent:true,depthWrite:false,side:THREE.DoubleSide,fog:true});
 }
 // EF10 "mega" tornado (a kid-requested special): sized like an EF7.5, nearly black, but its wind, damage and scan
 // difficulty use fx=6 and its power fits one dually tank, so it stays beatable. It can wreck anything (tough<=ef).
@@ -1313,10 +1322,11 @@ function poleZap(p){const y=hAt(p.x,p.z)+(p.zapY||9.5),d=Math.hypot(p.x-P.x,p.z-
   game.flash=Math.max(game.flash,clamp(.45-d/500,0,.45));SFX.zap(clamp(1-d/220,.08,1));
 }
 function addDebris(obj,t,prop,swirl){
+  obj.traverse(o=>o.castShadow=false); // flying debris shadows doubled the draw calls of a big storm
   const dx=obj.position.x-t.x,dz=obj.position.z-t.z;
   debris.push({obj,t,prop,state:'orbit',ang:Math.atan2(dz,dx),rad:Math.hypot(dx,dz),y:obj.position.y,spd:swirl?rand(1.3,2.2):rand(1.8,3.2),climb:swirl?rand(3,7):rand(7,16),throwY:swirl?rand(t.H*.35,t.H*.8):rand(15,t.H*.55),
     sx:rand(-4,4)*(swirl?.5:1),sy:rand(-4,4)*(swirl?.5:1),sz:rand(-4,4)*(swirl?.5:1),swirl,vx:0,vy:0,vz:0,life:0,base:prop?0:swirl?obj.scale.y*.2:obj.scale.y/2});
-  if(debris.length>280){const idx=debris.findIndex(d=>d.state==='landed');if(idx>=0){worldGrp.remove(debris[idx].obj);debris.splice(idx,1)}}
+  if(debris.length>160){const idx=debris.findIndex(d=>d.state==='landed');if(idx>=0){worldGrp.remove(debris[idx].obj);debris.splice(idx,1)}}
 }
 function updateDebris(dt){
   for(let i=debris.length-1;i>=0;i--){
@@ -1810,6 +1820,7 @@ function rampUpdate(dt){
 let last=performance.now();
 function frame(now){
   requestAnimationFrame(frame);
+  if(!document.hidden)adaptRes(now-last,now);
   const dt=Math.min((now-last)/1000,.05);last=now;
   if(game.state==='play'){game.time+=dt;playUpdate(dt)}
   else if(game.state==='menu'){game.time+=dt;menuUpdate(dt)}
