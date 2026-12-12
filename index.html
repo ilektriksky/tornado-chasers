@@ -535,6 +535,20 @@ const STOP=(()=>{const c=document.createElement('canvas');c.width=c.height=128;c
 function mkStop(){const g=new THREE.Group();g.rotation.order='YXZ';cyl(.04,2.5,0x9a9c9e,0,1.25,0,g);
   const f=new THREE.Mesh(STOP.geo,STOP.face);f.position.set(0,2.25,.05);const b=new THREE.Mesh(STOP.geo,STOP.back);b.position.set(0,2.25,.04);b.rotation.y=Math.PI;
   f.castShadow=true;g.add(f,b);return g}
+// power lines: two sagging wires between neighbouring poles (at the model's insulators), swaying in storm wind; a span vanishes when either pole falls or flies
+let wires=null;const WSEG=10;
+function buildWires(lines){const spans=[];
+  for(const [L,alongZ] of lines)for(let i=1;i<L.length;i++){const a=L[i-1],b=L[i];if(Math.hypot(a.x-b.x,a.z-b.z)<70)for(const off of [-1.16,1.16])spans.push({a,b,off,alongZ})}
+  const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.BufferAttribute(new Float32Array(spans.length*WSEG*6),3));
+  wires=new THREE.LineSegments(geo,new THREE.LineBasicMaterial({color:0x1c1c1e}));wires.frustumCulled=false;wires.userData.spans=spans;worldGrp.add(wires)}
+function updateWires(){if(!wires||!wires.parent)return;const pa=wires.geometry.attributes.position.array,sp=wires.userData.spans,sw=GU.uWind.value*1.6;let o=0;
+  for(let k=0;k<sp.length;k++){const {a,b,off,alongZ}=sp[k],ok=a.alive&&b.alive&&!a.fallen&&!b.fallen&&!a.inAir&&!b.inAir;
+    const ax=a.x+(alongZ?off:0),az=a.z+(alongZ?0:off),bx=b.x+(alongZ?off:0),bz=b.z+(alongZ?0:off),ay=a.obj.position.y+9.9,by=b.obj.position.y+9.9;
+    const s=Math.sin(game.time*1.3+k*.7)*sw;
+    for(let i=0;i<WSEG;i++)for(const t of [i/WSEG,(i+1)/WSEG]){const bow=4*t*(1-t);
+      if(!ok){pa[o++]=0;pa[o++]=-999;pa[o++]=0;continue}
+      pa[o++]=ax+(bx-ax)*t+(alongZ?s*bow:0);pa[o++]=ay+(by-ay)*t-.9*bow;pa[o++]=az+(bz-az)*t+(alongZ?0:s*bow)}}
+  wires.geometry.attributes.position.needsUpdate=true}
 function addProp(obj,x,z,o){obj.position.set(x,hAt(x,z),z);worldGrp.add(obj);const p=Object.assign({obj,x,z,alive:true,inAir:false,tough:1,value:0,r:1,h:3},o);props.push(p);if(p.solid)solids.push(p);if(p.animal)cows.push(p);totalValue+=p.value;if(obj.userData.model)swapProp(p);return p}
 function mkBarn(){const g=new THREE.Group();box(10,6,14,0xa3352b,0,3,0,g);prism(10.8,4.4,14.6,0x4a4440,0,6,0,g);box(4.4,4.6,.2,0xf2efe6,0,2.3,7.05,g);box(.4,4.6,.25,0xa3352b,0,2.3,7.1,g);box(2.2,1.6,.2,0xf2efe6,0,7.3,7.1,g);return g}
 function mkHouse(){const g=new THREE.Group();const col=pick([0xe8e1cf,0xd8c9a3,0xc9d6df,0xf1e7d0,0xb9d0b0]);box(8,4.6,7,col,0,2.3,0,g);prism(8.8,3,7.6,pick([0x5a4a42,0x3e4a56,0x6b3b30]),0,4.6,0,g);box(1.3,2.4,.15,0x6b4a2b,0,1.2,3.55,g);box(1.3,1.1,.15,0x2b3440,-2.4,2.6,3.55,g);box(1.3,1.1,.15,0x2b3440,2.4,2.6,3.55,g);box(.9,2.4,.9,0x7a4a3a,2.4,6.6,-1.4,g);g.userData.col=col;return g}
@@ -745,8 +759,10 @@ function buildWorld(seed){
   const clearOf=(x,z)=>!onRoad(x,z)&&Math.abs(x)>9&&Math.abs(x-150)>9&&Math.abs(z)>9&&Math.abs(z+150)>9&&!(x>TOWN.x0-8&&x<TOWN.x1+8&&z>TOWN.z0-8&&z<TOWN.z1+8)&&farOK(x,z,farms,32)&&Math.hypot(x-HQ.x,z-HQ.z)>34&&SPOTS.every(sp=>Math.hypot(x-sp.x,z-sp.z)>sp.r+4);
   for(let i=0;i<120;i++){let x=rr(-385,385),z=rr(-385,385);if(R()<.6){if(R()<.5)x=Math.round(x/50)*50+rr(-1,1);else z=Math.round(z/50)*50+rr(-1,1)}if(clearOf(x,z))addProp(mkTree(),x,z,{kind:'tree',r:1.5,value:.3})}
   for(let i=0;i<45;i++){const x=rr(-380,380),z=rr(-380,380);if(clearOf(x,z))addProp(mkHay(),x,z,{kind:'hay',r:1.2,value:.1})}
-  for(let zz=-380;zz<=380;zz+=32){if(Math.abs(zz)<14||Math.abs(zz+150)<14)continue;addProp(useModel(mkPole(),'pole'),7.5,zz,{kind:'pole',r:.5,value:.2,h:10})}
-  for(let xx=-380;xx<=380;xx+=32){if(Math.abs(xx)<14||Math.abs(xx-150)<14||Math.abs(xx-HQ.x)<30)continue;addProp(useModel(mkPole(),'pole',Math.PI/2),xx,7.5,{kind:'pole',r:.5,value:.2,h:10})}
+  const lineZ=[],lineX=[];
+  for(let zz=-380;zz<=380;zz+=32){if(Math.abs(zz)<14||Math.abs(zz+150)<14)continue;lineZ.push(addProp(useModel(mkPole(),'pole'),7.5,zz,{kind:'pole',r:.5,value:.2,h:10}))}
+  for(let xx=-380;xx<=380;xx+=32){if(Math.abs(xx)<14||Math.abs(xx-150)<14||Math.abs(xx-HQ.x)<30)continue;lineX.push(addProp(useModel(mkPole(),'pole',Math.PI/2),xx,7.5,{kind:'pole',r:.5,value:.2,h:10}))}
+  buildWires([[lineZ,true],[lineX,false]]);
   // stop signs on the right of every road coming into a junction (fixed spots, no R())
   const jn=[[0,0,5,5],[150,0,5,5],[0,-150,5,5]];
   for(const x of [80,115,150,185,220])for(const z of [-80,-115,-150,-185,-220])jn.push([x,z,x===150?5:4,z===-150?5:4]);
@@ -1715,7 +1731,7 @@ function commonUpdate(dt,live){
   // storm mood
   let s=0;for(const t of tornados)if(!t.dying){const d=Math.hypot(camera.position.x-t.x,camera.position.z-t.z);s+=t.fx*(.35+.65*clamp(1-d/350,0,1))}game.storm=lerp(game.storm,clamp(s/4,0,1),1-Math.exp(-.5*dt));
   skyMat.uniforms.uTop.value.copy(SKY_TOP_CALM).lerp(SKY_TOP_STORM,game.storm);skyMat.uniforms.uHor.value.copy(HOR_CALM).lerp(HOR_STORM,game.storm);skyMat.uniforms.uStorm.value=game.storm;skyMat.uniforms.uTime.value=game.time;skyMat.uniforms.uFlash.value=game.flash;scene.fog.color.copy(skyMat.uniforms.uHor.value);scene.background.copy(scene.fog.color);const zf=game.mode==='rampage'?(R_ST.zoom||0):0;scene.fog.far=400-game.storm*150+zf*140;scene.fog.near=70-game.storm*30+zf*60;sky.position.copy(camera.position);updateRain(dt,camera.position.x,camera.position.z);
-  GU.uTime.value=game.time;GU.uWind.value=Math.max(game.storm*.6,rainLevel);GU.uSkyCol.value.copy(scene.fog.color);GU.uWet.value+=(Math.max(rainLevel*1.4,game.storm*.5)-GU.uWet.value)*(1-Math.exp(-dt*(rainLevel>GU.uWet.value?.4:.03)));GU.uWet.value=clamp(GU.uWet.value,0,1);sun.intensity=.65-game.storm*.3;
+  GU.uTime.value=game.time;updateWires();GU.uWind.value=Math.max(game.storm*.6,rainLevel);GU.uSkyCol.value.copy(scene.fog.color);GU.uWet.value+=(Math.max(rainLevel*1.4,game.storm*.5)-GU.uWet.value)*(1-Math.exp(-dt*(rainLevel>GU.uWet.value?.4:.03)));GU.uWet.value=clamp(GU.uWet.value,0,1);sun.intensity=.65-game.storm*.3;
   game.lightT-=dt;if(game.lightT<=0&&tornados.length){lightning();game.lightT=rand(5,13)}
   game.flash=Math.max(0,game.flash-dt*5);hemi.intensity=.8-game.storm*.35+game.flash*2;
   for(let i=bolts.length-1;i>=0;i--){bolts[i].life-=dt;if(bolts[i].life<=0){scene.remove(bolts[i].line);bolts[i].line.geometry.dispose();bolts.splice(i,1)}}
