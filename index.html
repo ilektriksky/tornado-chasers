@@ -323,6 +323,11 @@ const GROUND_DETAIL=`{
         c*=1.0-0.18*(1.0-smoothstep(0.0,0.05+aa,min(fract(along/1.6),1.0-fract(along/1.6))*1.6));
       }
     }
+    if((w.x>-34.0&&w.x<-4.0&&w.y>8.0&&w.y<60.0&&mx>0.5)||(town&&!(onV||onH)&&mx>0.4)){ // concrete (HQ yard, town lots): 4 m slabs, joints, oil stains
+      vec2 sj=abs(fract(w/4.0)-0.5)*4.0;
+      c*=(0.93+0.1*fh(floor(w/4.0)))*(1.0-0.14*(1.0-smoothstep(0.0,0.03+aa*0.6,2.0-max(sj.x,sj.y))));
+      c*=1.0-0.4*smoothstep(0.55,0.75,fn(w*0.35+31.0))*smoothstep(0.45,0.7,fn(w*0.05+5.0));
+    }
   } else { // fields
     float k=fieldKind(w); bool soil=c.r>c.g&&c.r<0.5;
     float rows=(k<0.2&&!soil)?0.0:1.0, across=k<0.6?w.y:w.x;
