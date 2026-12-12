@@ -239,7 +239,7 @@ const $=id=>document.getElementById(id);
 const clamp=(v,a,b)=>v<a?a:v>b?b:v, lerp=(a,b,t)=>a+(b-a)*t, rand=(a,b)=>a+Math.random()*(b-a);
 function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
 let R=Math.random; const rr=(a,b)=>a+R()*(b-a), pick=arr=>arr[Math.floor(R()*arr.length)];
-const WORLD=800, HALF=400;
+const WORLD=1200, HALF=600; // the original county is the middle 800 m (±400); the outer ring was added later
 
 // ================= RENDERER / SCENE =================
 const renderer=new THREE.WebGLRenderer({antialias:true});
@@ -281,7 +281,7 @@ const townMats=TOWN_COLORS.map(col=>{
 });
 
 // ================= GROUND (canvas texture: fields, roads, scars) =================
-const GS=1024, gc=document.createElement('canvas'); gc.width=gc.height=GS; const g=gc.getContext('2d');
+const GS=1536, gc=document.createElement('canvas'); gc.width=gc.height=GS; const g=gc.getContext('2d');
 const toC=v=>(v+HALF)/WORLD*GS, sC=v=>v/WORLD*GS;
 // 50 m field cells (same grid as drawGroundBase): pasture without rows, or crop rows running along x or z
 const FIELD_GLSL=`
@@ -396,10 +396,13 @@ function drawGroundBase(){
   g.fillStyle='#5a7232'; g.fillRect(0,0,GS,GS); // grassy margins between fields
   const cols=['#71883d','#b8a25a','#c9b26e','#5f7a33','#6b5440','#8d9a4c','#a08a52','#6d8640']; // crop, wheat, ripe wheat, corn, plowed soil, soy, stubble, pasture
   const CELL=50;
-  for(let x=-HALF;x<HALF;x+=CELL)for(let z=-HALF;z<HALF;z+=CELL){
+  for(let x=-400;x<400;x+=CELL)for(let z=-400;z<400;z+=CELL){
     const c=pick(cols); g.fillStyle=c; g.fillRect(toC(x)+1,toC(z)+1,sC(CELL)-2,sC(CELL)-2);
     R();R(); // were the row stripes (now drawn by GROUND_DETAIL); kept so the seeded layout doesn't shift
   }
+  const R2=mulberry32(4242); // outer ring fields: own generator, so the original county's R() sequence is untouched
+  for(let x=-HALF;x<HALF;x+=CELL)for(let z=-HALF;z<HALF;z+=CELL){if(x>=-400&&x<400&&z>=-400&&z<400)continue;
+    g.fillStyle=cols[Math.floor(R2()*cols.length)];g.fillRect(toC(x)+1,toC(z)+1,sC(CELL)-2,sC(CELL)-2)}
   // town base
   g.fillStyle='#7b7a72'; g.fillRect(toC(TOWN.x0),toC(TOWN.z0),sC(150),sC(150));
   // all edges (gravel shoulders in the country, concrete sidewalks in town) first, then all asphalt, so no shoulder crosses a junction.
@@ -421,7 +424,7 @@ function drawGroundBase(){
 function scarAt(x,z,r,alpha=.2){g.fillStyle=`rgba(${70+Math.random()*25|0},${54+Math.random()*16|0},38,${alpha})`;g.beginPath();g.arc(toC(x),toC(z),Math.max(1,sC(r)),0,6.283);g.fill();groundDirty=true}
 
 // ================= TERRAIN (gentle hills, flat roads/town/farmyards) =================
-let HMAP=null,heightTex=null,grass=null;const HN=257;
+let HMAP=null,heightTex=null,grass=null;const HN=385;
 function hAt(x,z){if(!HMAP)return 0;const fx=clamp((x+HALF)/WORLD*(HN-1),0,HN-1.001),fz=clamp((z+HALF)/WORLD*(HN-1),0,HN-1.001);
   const i=fx|0,j=fz|0,u=fx-i,v=fz-j;const a=HMAP[j*HN+i],b=HMAP[j*HN+i+1],c=HMAP[(j+1)*HN+i],d=HMAP[(j+1)*HN+i+1];return (a*(1-u)+b*u)*(1-v)+(c*(1-u)+d*u)*v}
 function bakeTerrain(farms,flats=[]){
@@ -438,7 +441,7 @@ function bakeTerrain(farms,flats=[]){
     const h=3.4*Math.sin(x*.012+1.3)*Math.cos(z*.010-.7)+2.0*Math.sin(x*.027+z*.019)+1.1*Math.cos(x*.041-z*.033+2)+1.2;
     HMAP[j*HN+i]=h*m;
   }
-  const geo=new THREE.PlaneGeometry(WORLD,WORLD,192,192),pa=geo.attributes.position;
+  const geo=new THREE.PlaneGeometry(WORLD,WORLD,288,288),pa=geo.attributes.position;
   for(let i=0;i<pa.count;i++)pa.setZ(i,hAt(pa.getX(i),-pa.getY(i)));
   geo.computeVertexNormals();ground.geometry.dispose();ground.geometry=geo;
   const data=new Uint8Array(HN*HN*4);for(let i=0;i<HN*HN;i++){data[i*4]=clamp(Math.round((HMAP[i]/16+.5)*255),0,255);data[i*4+3]=255}
@@ -462,7 +465,7 @@ function makeGrass(){
       void main(){vec2 o=offset.xy;float rnd=offset.z;vec2 wp=o+uS*floor((uCam-o)/uS+0.5);
         float fk=fieldKind(wp);
         if(fk>=0.2){if(fk<0.6)wp.y=floor(wp.y/0.9)*0.9+0.225;else wp.x=floor(wp.x/0.9)*0.9+0.225;} // crops grow in rows
-        vec3 gc=texture2D(uGround,vec2((wp.x+400.0)/800.0,1.0-(wp.y+400.0)/800.0)).rgb;
+        vec3 gc=texture2D(uGround,vec2((wp.x+${HALF}.0)/${WORLD}.0,1.0-(wp.y+${HALF}.0)/${WORLD}.0)).rgb;
         float mx=max(gc.r,max(gc.g,gc.b)),mn=min(gc.r,min(gc.g,gc.b));
         float hgt=(0.5+rnd*0.65)*smoothstep(0.1,0.2,mx-mn)*smoothstep(0.24,0.34,mx);
         float wheat=0.0;
@@ -470,8 +473,8 @@ function makeGrass(){
         else if(gc.r>gc.g&&gc.r<0.5)hgt=0.0; // bare soil and tornado scars
         if(roadDist(wp)<6.8)hgt=0.0;
         hgt*=1.0-smoothstep(uS*0.34,uS*0.5,length(wp-uCam));
-        if(abs(wp.x)>397.0||abs(wp.y)>397.0)hgt=0.0;
-        float gh=(texture2D(uHeight,vec2((wp.x+400.0)/800.0,(wp.y+400.0)/800.0)).r-0.5)*16.0;
+        if(abs(wp.x)>${HALF-3}.0||abs(wp.y)>${HALF-3}.0)hgt=0.0;
+        float gh=(texture2D(uHeight,vec2((wp.x+${HALF}.0)/${WORLD}.0,(wp.y+${HALF}.0)/${WORLD}.0)).r-0.5)*16.0;
         float t=position.y;float w=position.x*mix(1.0-t*0.85,t>0.6?1.5:0.7,wheat)*(0.8+rnd*0.7);float ang=rnd*31.4; // wheat: thin stalk, fat head
         vec3 q=vec3(w*cos(ang),t*hgt,w*sin(ang));
         float sw=sin(uTime*(2.0+uWind*3.0)+wp.x*0.15+wp.y*0.12)*(0.22+uWind*0.6)+sin(uTime*3.7+wp.x*0.5)*0.07;
@@ -543,16 +546,16 @@ function mkStop(){const g=new THREE.Group();g.rotation.order='YXZ';cyl(.04,2.5,0
 // power lines: two sagging wires between neighbouring poles (at the model's insulators), swaying in storm wind; a span vanishes when either pole falls or flies
 let wires=null;const WSEG=10;
 function buildWires(lines){const spans=[];
-  for(const [L,alongZ] of lines)for(let i=1;i<L.length;i++){const a=L[i-1],b=L[i];if(Math.hypot(a.x-b.x,a.z-b.z)<70)for(const off of [-1.16,1.16])spans.push({a,b,off,alongZ})}
+  for(const [L,alongZ,spots=[[-1.16,9.9],[1.16,9.9]],sag=.9] of lines)for(let i=1;i<L.length;i++){const a=L[i-1],b=L[i];if(Math.hypot(a.x-b.x,a.z-b.z)<70)for(const [off,ht] of spots)spans.push({a,b,off,ht,sag,alongZ})}
   const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.BufferAttribute(new Float32Array(spans.length*WSEG*6),3));
   wires=new THREE.LineSegments(geo,new THREE.LineBasicMaterial({color:0x1c1c1e}));wires.frustumCulled=false;wires.userData.spans=spans;worldGrp.add(wires)}
 function updateWires(){if(!wires||!wires.parent)return;const pa=wires.geometry.attributes.position.array,sp=wires.userData.spans,sw=GU.uWind.value*1.6;let o=0;
-  for(let k=0;k<sp.length;k++){const {a,b,off,alongZ}=sp[k],ok=a.alive&&b.alive&&!a.fallen&&!b.fallen&&!a.inAir&&!b.inAir;
-    const ax=a.x+(alongZ?off:0),az=a.z+(alongZ?0:off),bx=b.x+(alongZ?off:0),bz=b.z+(alongZ?0:off),ay=a.obj.position.y+9.9,by=b.obj.position.y+9.9;
+  for(let k=0;k<sp.length;k++){const {a,b,off,ht,sag,alongZ}=sp[k],ok=a.alive&&b.alive&&!a.fallen&&!b.fallen&&!a.inAir&&!b.inAir;
+    const ax=a.x+(alongZ?off:0),az=a.z+(alongZ?0:off),bx=b.x+(alongZ?off:0),bz=b.z+(alongZ?0:off),ay=a.obj.position.y+ht,by=b.obj.position.y+ht;
     const s=Math.sin(game.time*1.3+k*.7)*sw;
     for(let i=0;i<WSEG;i++)for(const t of [i/WSEG,(i+1)/WSEG]){const bow=4*t*(1-t);
       if(!ok){pa[o++]=0;pa[o++]=-999;pa[o++]=0;continue}
-      pa[o++]=ax+(bx-ax)*t+(alongZ?s*bow:0);pa[o++]=ay+(by-ay)*t-.9*bow;pa[o++]=az+(bz-az)*t+(alongZ?0:s*bow)}}
+      pa[o++]=ax+(bx-ax)*t+(alongZ?s*bow:0);pa[o++]=ay+(by-ay)*t-sag*bow;pa[o++]=az+(bz-az)*t+(alongZ?0:s*bow)}}
   wires.geometry.attributes.position.needsUpdate=true}
 function addProp(obj,x,z,o){obj.position.set(x,hAt(x,z),z);worldGrp.add(obj);const p=Object.assign({obj,x,z,alive:true,inAir:false,tough:1,value:0,r:1,h:3},o);props.push(p);if(p.solid)solids.push(p);if(p.animal)cows.push(p);totalValue+=p.value;if(obj.userData.model)swapProp(p);return p}
 function mkBarn(){const g=new THREE.Group();box(10,6,14,0xa3352b,0,3,0,g);prism(10.8,4.4,14.6,0x4a4440,0,6,0,g);box(4.4,4.6,.2,0xf2efe6,0,2.3,7.05,g);box(.4,4.6,.25,0xa3352b,0,2.3,7.1,g);box(2.2,1.6,.2,0xf2efe6,0,7.3,7.1,g);return g}
@@ -609,7 +612,7 @@ const TREES=(()=>{
         const col=new Float32Array(g.attributes.position.count*3),sh=.75+.35*tier/9;for(let j=0;j<col.length;j+=3){col[j]=sh*.9;col[j+1]=sh;col[j+2]=sh}
         g.setAttribute('color',new THREE.BufferAttribute(col,3));leaves.push(g)}}
     return {wood:merge(wood),leaves:merge(leaves),mat:MAT.needle,dmat:MAT.needleD,bark:MAT.barkP}};
-  return {oak:[oak(),oak(),oak(),oak()],pine:[pine(),pine()]};
+  return {oak:[oak(),oak(),oak(),oak()],pine:[pine(),pine()],merge,limb};
 })();
 function treeMesh(v,g){const w=new THREE.Mesh(v.wood,v.bark),l=new THREE.Mesh(v.leaves,v.mat);w.castShadow=l.castShadow=true;w.receiveShadow=l.receiveShadow=true;l.customDepthMaterial=v.dmat;g.add(w,l)}
 function mkTree(){const g=new THREE.Group();g.rotation.order='YXZ';const greens=[0x3f6b2a,0x4f7d32,0x35602a,0x587f2e];
@@ -636,6 +639,15 @@ function mkPig(){const g=new THREE.Group();box(1.3,.6,.65,0xf0a0a0,0,.6,0,g);box
 function mkHorse(){const g=new THREE.Group();box(2,.9,.6,0x7a4a2a,0,1.4,0,g);box(.5,1,.4,0x7a4a2a,1.1,1.9,0,g);for(const x of [-.7,.7])for(const z of [-.2,.2])box(.18,1,.18,0x4a2a1a,x,.5,z,g);return g}
 function mkTractor(){const g=new THREE.Group();box(1.6,1.4,3.2,0xc8261c,0,1.4,0,g);box(1.4,1.2,1.2,0x333333,0,2.6,-.6,g);return g}
 function mkPickup(){const g=new THREE.Group();box(2.2,1.2,5.2,0x3a5a8a,0,1,0,g);box(2,1,2,0x3a5a8a,0,2,.4,g);return g}
+// big rig (semi truck and trailer), facing +z, about 17 m long. Procedural only; never calls R().
+function mkRig(){const g=new THREE.Group(),c=pick([0xc8261c,0x1f4fa8,0xe0a020,0x222428,0xeeeeee,0x2f7a3a]),tc=pick([0xf2f2ee,0xd8dadc,0xb8bcc0,0xf2f2ee]),ch=0xcfd3d6,k=0x1b1b1b;
+  box(2.6,3.3,12.4,tc,0,2.85,-3.9,g);box(2.4,.3,12.2,0x3a3a3c,0,1.05,-3.9,g);box(2.62,.25,12.42,pick([0xc8261c,0x1f4fa8,0x2f7a3a,0xe0a020]),0,1.6,-3.9,g);
+  box(2.4,2.7,2.2,c,0,2.55,3.6,g);box(2.4,.9,1.8,c,0,4.35,3.4,g);box(2.3,1.5,2.4,c,0,1.75,5.9,g);
+  box(2.2,1.0,.06,0x1d2a36,0,3.2,4.72,g);for(const x of [-1.21,1.21])box(.06,.9,1.2,0x1d2a36,x,3.2,4.0,g);
+  box(1.5,1.1,.1,ch,0,1.8,7.12,g);box(2.6,.4,.35,ch,0,.75,7.2,g);for(const x of [-.85,.85])box(.4,.25,.08,0xfff2c0,x,2.15,7.12,g);
+  for(const x of [-1.25,1.25]){mesh(CYL,ch,.13,3.2,.13,x,4.0,2.45,g);mesh(CYL,ch,.35,1.2,.35,x,1.0,2.2,g).rotation.x=Math.PI/2}
+  for(const z of [6.0,1.9,.7,-8.2,-9.4])for(const x of [-1.15,1.15]){const w=mesh(CYL,k,.55,.55,.55,x,.55,z,g);w.rotation.z=Math.PI/2}
+  return g}
 function mkWindmill(){const g=new THREE.Group();mesh(CYL,0x9aa4ad,.25,12,.25,0,6,0,g);const b=new THREE.Group();b.position.set(0,12,.6);box(3,.3,.1,0xc0c6cc,0,0,0,b);box(.3,3,.1,0xc0c6cc,0,0,0,b);g.add(b);return g}
 function mkFence(){const g=new THREE.Group();for(const y of [.45,.85,1.2])box(4,.12,.08,0x6b5a45,0,y,0,g);for(const x of [-1.9,1.9])box(.15,1.3,.15,0x5a4a38,x,.65,0,g);return g}
 function mkZone(x,z,r){
@@ -701,11 +713,53 @@ function useModel(obj,key,rot){obj.userData.model=key;obj.userData.modelRot=rot|
 function onPropModelLoaded(key){for(const p of props)if(p.obj.userData.model===key)swapProp(p)}
 
 // one-off buildings out in the county. Fixed spots (no R()), flattened in bakeTerrain and kept clear of trees and hay.
+// the outer ring's farms (fixed spots; the power station sits at PLANT)
+const OUTER_FARMS=[[-500,300],[-470,110],[-300,480],[-120,500],[90,470],[300,520],[480,380],[500,150],[470,-80],[520,-300],[300,-500],[60,-520],[-200,-480],[-480,-430]].map(([x,z])=>({x,z}));
+const PLANT={x:-470,z:-205,r:56};
 const SPOTS=[
   {key:'school',x:112,z:-40,rot:0,r:17,mk:()=>mkBlock(20,10,24,0x8a3b2c,0x4a4440),o:{kind:'school',tough:3,value:6}},
   {key:'church',x:180,z:40,rot:Math.PI,r:14,mk:mkChurch,o:{kind:'church',tough:3,value:6}},
   {key:'gas',x:-24,z:-168,rot:0,r:24,mk:mkGas,o:{kind:'gas',tough:2,value:6}}, // faces the z=-150 road; the wreck spreads ~20m
 ];
+// ---- power station (out west, south of the z=-150 road). Fixed spots, no R().
+// Lattice pylon: one merged geometry shared by every pylon. Arms run along z (the line runs along x).
+const PYLON_GEO=(()=>{const V=(x,y,z)=>new THREE.Vector3(x,y,z),parts=[],L=(a,b,r)=>parts.push(TREES.limb(a,b,r,r));
+  const cw=y=>3-2.1*Math.min(y,22)/22; // half-width of the tower at height y
+  for(const [sx,sz] of [[1,1],[1,-1],[-1,1],[-1,-1]]){L(V(sx*3,0,sz*3),V(sx*.9,22,sz*.9),.13);L(V(sx*.9,22,sz*.9),V(sx*.6,27,sz*.6),.1)}
+  for(let i=0;i<5;i++){const y0=i*4.4,y1=y0+4.4,a=cw(y0),b=cw(y1);
+    for(const [ax,az,bx,bz] of [[1,1,1,-1],[-1,1,-1,-1],[1,1,-1,1],[1,-1,-1,-1]]){L(V(ax*a,y0,az*a),V(bx*b,y1,bz*b),.05);L(V(bx*a,y0,bz*a),V(ax*b,y1,az*b),.05)}}
+  for(const [y,w] of [[20,7],[24.5,4.5]]){L(V(0,y,-w),V(0,y,w),.12);L(V(0,y+1.6,0),V(0,y,-w),.06);L(V(0,y+1.6,0),V(0,y,w),.06);
+    for(const z of [-w+.6,w-.6])L(V(0,y,z),V(0,y-1.4,z),.12)} // insulators: the wires hang from their ends
+  const geo=TREES.merge(parts);geo.computeBoundingSphere();return geo})();
+function mkPylon(){const g=new THREE.Group(),m=new THREE.Mesh(PYLON_GEO,M(0x8c9298));m.castShadow=true;g.add(m);return g}
+function mkPlantHall(){const g=new THREE.Group();box(34,16,18,0x8c949b,0,8,0,g);box(34.3,2,18.3,0x2c3a46,0,11.5,0,g);box(34.3,.8,18.3,0xffb41f,0,14.6,0,g);box(34.6,.8,18.6,0x5a6168,0,16.4,0,g);
+  for(const x of [-9,0,9])box(6,7,.2,0x5a6168,x,3.5,9.1,g);box(8,3,10,0x6b737a,-8,17.5,0,g);return g}
+function mkStack(){const g=new THREE.Group();cyl(2,48,0xd8d4cc,0,24,0,g);for(const y of [46.5,40,33.5])cyl(2.05,3,0xc8261c,0,y,0,g);cyl(2.4,1.2,0x55595e,0,.6,0,g);return g}
+const COOL_MAT=new THREE.MeshLambertMaterial({color:0xbdb9ae,side:THREE.DoubleSide});
+function mkCooling(){const g=new THREE.Group(),pts=[];for(let i=0;i<=12;i++){const y=i/12;pts.push(new THREE.Vector2(8.6+4.4*Math.pow(Math.abs(y-.75)/.75,1.6)*(y<.75?1:.35),y*34))}
+  const m=new THREE.Mesh(new THREE.LatheGeometry(pts,40),COOL_MAT);m.castShadow=m.receiveShadow=true;g.add(m);
+  for(let i=0;i<10;i++){const a=i/10*6.283;mesh(BOX,0x8f8b82,.8,3,.8,Math.cos(a)*12.6,1.5,Math.sin(a)*12.6,g)}return g}
+function mkTransformer(){const g=new THREE.Group();box(3.6,.4,2.8,0x9a9a92,0,.2,0,g);box(3,2.8,2,0x6d7a6a,0,1.8,0,g);for(const x of [-1.2,-.6,0,.6,1.2])box(.12,2.4,2.6,0x5f6b5c,x,1.6,0,g);
+  for(const x of [-.8,0,.8])cyl(.15,1.2,0xc8c2b0,x,3.8,0,g);return g}
+// steam from the cooling tower: soft puffs that rise, swell and fade (gone once the tower is wrecked)
+const steam={sp:[],tower:null};
+function updateSteam(dt){const T=steam.tower;if(!T)return;const on=T.alive&&!T.inAir,w=GU.uWind.value;
+  for(const q of steam.sp){q.k=(q.k+dt*.06)%1;const k=q.k,m=q.s;m.visible=on;if(!on)continue;
+    m.position.set(T.x+k*30*(.4+w)+Math.sin(q.a+k*4)*3,hAt(T.x,T.z)+34+k*45,T.z+Math.cos(q.a+k*3)*3);m.scale.setScalar(20+k*55);m.material.opacity=.95*Math.min(1,k*6)*(1-k);m.material.color.setScalar(1-.3*k)}}
+function buildPlant(){const P0=PLANT;
+  g.fillStyle='#8f8e86';g.fillRect(toC(P0.x-48),toC(P0.z-32),sC(96),sC(62));g.fillStyle='#8a8270';g.fillRect(toC(P0.x-4),toC(-176),sC(8),sC(22));groundDirty=true;
+  const add=(mk,x,z,ry,o)=>{const ob=mk();ob.rotation.y=ry;return addProp(ob,x,z,o)};
+  add(mkPlantHall,P0.x-15,P0.z-7,0,{kind:'plant',solid:true,r:18,hx:17,hz:9,tough:4,value:8,h:18,mat:M(0x8c949b)});
+  for(const z of [-224,-214])add(mkStack,-459,z,0,{kind:'stack',solid:true,r:2.4,tough:4,value:4,h:48,mat:M(0xd8d4cc)});
+  steam.tower=add(mkCooling,-438,-200,0,{kind:'cooling',solid:true,r:13,tough:5,value:8,h:34,mat:COOL_MAT});
+  for(const q of steam.sp)scene.remove(q.s);steam.sp=[];
+  for(let i=0;i<16;i++){const s=new THREE.Sprite(new THREE.SpriteMaterial({map:puffTex,color:0xffffff,transparent:true,depthWrite:false,opacity:0,fog:false}));scene.add(s);steam.sp.push({s,k:i/16,a:i*2.1})}
+  for(const x of [-506,-498,-490,-482])for(const z of [-190,-181])add(mkTransformer,x,z,0,{kind:'transformer',solid:true,r:1.8,hx:1.8,hz:1.4,tough:2,value:1,h:4,zapY:4});
+  // high-voltage line toward town, 16 m off the road. Small props in the way make room.
+  const out=[];for(let x=-425;x<=-95;x+=55){const z=-166;
+    for(const q of props)if(q.alive&&!q.solid&&Math.hypot(q.x-x,q.z-z)<6){q.alive=false;worldGrp.remove(q.obj)}
+    out.push(add(mkPylon,x,z,0,{kind:'pylon',solid:true,r:3,tough:3,value:2,h:27,zapY:20}))}
+  return out}
 function farOK(x,z,list,d){for(const q of list)if(Math.hypot(q.x-x,q.z-z)<d)return false;return true}
 
 function buildWorld(seed){
@@ -739,8 +793,8 @@ function buildWorld(seed){
     if(!farOK(fx,fz,farms,95))continue;
     farms.push({x:fx,z:fz});
   }
-  bakeTerrain(farms,SPOTS);
-  for(const f of farms){
+  bakeTerrain(farms.concat(OUTER_FARMS),SPOTS.concat([PLANT]));
+  const buildFarm=f=>{
     const rot=Math.floor(R()*4)*Math.PI/2, c=Math.cos(rot), s=Math.sin(rot);
     const at=(ox,oz)=>[f.x+ox*c-oz*s,f.z+ox*s+oz*c];
     g.fillStyle='#a08d63';g.beginPath();g.ellipse(toC(f.x),toC(f.z),sC(26),sC(22),0,0,6.283);g.fill();
@@ -759,15 +813,23 @@ function buildWorld(seed){
     for(const fz of [-18,-14])for(const fx of [-14,-6])put(mkFence,'fence',fx,fz,Math.PI/2,{kind:'fence',r:.8,value:.05,h:1.3});
     for(const [ox,oz] of [[-11,-15],[-9,-17.5]]){const [px,pz]=at(ox,oz);const a=addProp(useModel(mkPig(),'pig'),px,pz,{kind:'pig',animal:true,r:.8,roam:2,spd:.5});a.home={x:a.x,z:a.z};a.walk=0;a.dir=ox}
     for(const [ox,oz] of [[27,-3],[31,3]]){const [px,pz]=at(ox,oz);const a=addProp(useModel(mkHorse(),'horse'),px,pz,{kind:'horse',animal:true,r:1.2,roam:7,spd:1.3});a.home={x:a.x,z:a.z};a.walk=0;a.dir=oz}
-  }
+  };
+  for(const f of farms)buildFarm(f);
   for(const sp of SPOTS){const ob=useModel(sp.mk(),sp.key);ob.rotation.y=sp.rot;addProp(ob,sp.x,sp.z,Object.assign({solid:true,r:10,hx:9,hz:9,h:10},sp.o))}
   const clearOf=(x,z)=>!onRoad(x,z)&&Math.abs(x)>9&&Math.abs(x-150)>9&&Math.abs(z)>9&&Math.abs(z+150)>9&&!(x>TOWN.x0-8&&x<TOWN.x1+8&&z>TOWN.z0-8&&z<TOWN.z1+8)&&farOK(x,z,farms,32)&&Math.hypot(x-HQ.x,z-HQ.z)>34&&SPOTS.every(sp=>Math.hypot(x-sp.x,z-sp.z)>sp.r+4);
   for(let i=0;i<120;i++){let x=rr(-385,385),z=rr(-385,385);if(R()<.6){if(R()<.5)x=Math.round(x/50)*50+rr(-1,1);else z=Math.round(z/50)*50+rr(-1,1)}if(clearOf(x,z))addProp(mkTree(),x,z,{kind:'tree',r:1.5,value:.3})}
   for(let i=0;i<45;i++){const x=rr(-380,380),z=rr(-380,380);if(clearOf(x,z))addProp(mkHay(),x,z,{kind:'hay',r:1.2,value:.1})}
   const lineZ=[],lineX=[];
-  for(let zz=-380;zz<=380;zz+=32){if(Math.abs(zz)<14||Math.abs(zz+150)<14)continue;lineZ.push(addProp(useModel(mkPole(),'pole'),7.5,zz,{kind:'pole',r:.5,value:.2,h:10}))}
-  for(let xx=-380;xx<=380;xx+=32){if(Math.abs(xx)<14||Math.abs(xx-150)<14||Math.abs(xx-HQ.x)<30)continue;lineX.push(addProp(useModel(mkPole(),'pole',Math.PI/2),xx,7.5,{kind:'pole',r:.5,value:.2,h:10}))}
-  buildWires([[lineZ,true],[lineX,false]]);
+  for(let zz=-572;zz<=572;zz+=32){if(Math.abs(zz)<14||Math.abs(zz+150)<14)continue;lineZ.push(addProp(useModel(mkPole(),'pole'),7.5,zz,{kind:'pole',r:.5,value:.2,h:10}))}
+  for(let xx=-572;xx<=572;xx+=32){if(Math.abs(xx)<14||Math.abs(xx-150)<14||Math.abs(xx-HQ.x)<30)continue;lineX.push(addProp(useModel(mkPole(),'pole',Math.PI/2),xx,7.5,{kind:'pole',r:.5,value:.2,h:10}))}
+  // ---- outer ring and power station: built after everything else, so their R() calls can't move the original county
+  const nearPlant=(x,z)=>Math.abs(x-PLANT.x)<PLANT.r+6&&Math.abs(z-PLANT.z)<PLANT.r+6||(z<-155&&z>-180&&x>-440&&x<-80);
+  for(const f of OUTER_FARMS){farms.push(f);buildFarm(f)}
+  for(let i=0;i<170;i++){let x=rr(-HALF+15,HALF-15),z=rr(-HALF+15,HALF-15);if(Math.abs(x)<395&&Math.abs(z)<395)continue;
+    if(R()<.6){if(R()<.5)x=Math.round(x/50)*50+rr(-1,1);else z=Math.round(z/50)*50+rr(-1,1)}if(clearOf(x,z)&&!nearPlant(x,z))addProp(mkTree(),x,z,{kind:'tree',r:1.5,value:.3})}
+  for(let i=0;i<40;i++){const x=rr(-HALF+20,HALF-20),z=rr(-HALF+20,HALF-20);if(Math.abs(x)<395&&Math.abs(z)<395)continue;if(clearOf(x,z)&&!nearPlant(x,z))addProp(mkHay(),x,z,{kind:'hay',r:1.2,value:.1})}
+  const pylons=buildPlant();
+  buildWires([[lineZ,true],[lineX,false],[pylons,false,[[-6.5,18.6],[6.5,18.6],[-4,23.1],[4,23.1]],2.4]]);
   // stop signs on the right of every road coming into a junction (fixed spots, no R())
   const jn=[[0,0,5,5],[150,0,5,5],[0,-150,5,5]];
   for(const x of [80,115,150,185,220])for(const z of [-80,-115,-150,-185,-220])jn.push([x,z,x===150?5:4,z===-150?5:4]);
@@ -975,9 +1037,13 @@ float dens(vec3 p,bool hi){
   return a*uDens;
 }
 void main(){
-  vec3 ro=cameraPosition-uOrigin,pe=vWP-uOrigin,rd=pe-ro; float t1=length(rd); rd/=t1;
-  float he=clamp((pe.y-uY0)/uYH,0.0,1.0);
-  float t0=max(0.0,t1-min(6.0*uPad*rAt(he)+6.0,2.0*uPad*uR*(uBase+uFlare)));
+  vec3 ro=cameraPosition-uOrigin,pe=vWP-uOrigin,rd=pe-ro; float tf=length(rd); rd/=tf;
+  float he=clamp((pe.y-uY0)/uYH,0.0,1.0), L=min(6.0*uPad*rAt(he)+6.0,2.0*uPad*uR*(uBase+uFlare));
+  // from outside, march in from the front wall: the back wall near the base hides behind the ground and left a gap
+  float hc=clamp((ro.y-uY0)/uYH,0.0,1.0);
+  bool outside=ro.y<uY0+uYH&&length(ro.xz-bendXZ(hc,uTime))>uPad*rAt(hc)*1.05;
+  if(outside!=gl_FrontFacing)discard;
+  float t0=outside?tf:max(0.0,tf-L), t1=outside?tf+L:tf;
   float st=(t1-t0)/float(STEPS);
   float tt=t0+st*fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453); // dither hides banding
   float mu=dot(rd,uLight), ph=0.5+1.5*pow(max(mu,0.0),6.0); // glows when you look toward the sun through it
@@ -1008,7 +1074,7 @@ function stormMat(kind,o){
     uTime:{value:0},uOut:{value:0},uSeed:{value:o.seed},uBS:{value:o.bs},uLag:{value:new THREE.Vector2()},uR:{value:1},uBase:{value:o.base||.3},uFlare:{value:o.flare??1.05},uPow:{value:o.pow??1.6},uBF:{value:o.bf??2.4},uBP:{value:o.bp??2},uK:{value:0},uKind:{value:kind},
     uY0:{value:0},uYH:{value:1},uWob:{value:o.wob??1},uPad:{value:o.pad||1},uOrigin:{value:new THREE.Vector3()},uGrow:{value:0},uOpacity:{value:1},uSpin:{value:o.spin||2.2},uTint:{value:0},
     uDens:{value:o.dens??1},uFlash:{value:0},uLight:{value:SUN_DIR},uColLow:{value:new THREE.Color(o.low||0x4a4038)},uColHigh:{value:new THREE.Color(o.high||0x6c7178)}}]),
-    vertexShader:STORM_VERT,fragmentShader:o.vol?VOL_FRAG:STORM_FRAG,defines:o.vol?{STEPS:36}:{},transparent:true,depthWrite:false,side:o.vol?THREE.BackSide:THREE.DoubleSide,fog:true});
+    vertexShader:STORM_VERT,fragmentShader:o.vol?VOL_FRAG:STORM_FRAG,defines:o.vol?{STEPS:36}:{},transparent:true,depthWrite:false,side:THREE.DoubleSide,fog:true});
 }
 // EF10 "mega" tornado (a kid-requested special): sized like an EF7.5, nearly black, but its wind, damage and scan
 // difficulty use fx=6 and its power fits one dually tank, so it stays beatable. It can wreck anything (tough<=ef).
@@ -1132,8 +1198,8 @@ function updateTornadoVisual(t,dt){
 function spawnTornado(ef,menu=false){
   let x=0,z=0;
   for(let i=0;i<60;i++){const a=Math.random()*6.283,d=menu?60:rand(130,230);x=P.x+Math.cos(a)*d;z=P.z+Math.sin(a)*d;
-    if(Math.abs(x)<340&&Math.abs(z)<340&&Math.hypot(x-HQ.x,z-HQ.z)>70)break}
-  x=clamp(x,-340,340);z=clamp(z,-340,340);
+    if(Math.abs(x)<HALF-60&&Math.abs(z)<HALF-60&&Math.hypot(x-HQ.x,z-HQ.z)>70)break}
+  x=clamp(x,-HALF+60,HALF-60);z=clamp(z,-HALF+60,HALF-60);
   const t=makeTornado(ef,x,z);
   if(!menu){if(t.mega){toast('⚠⚠ EF10 MEGA TORNADO!!! ⚠⚠\nThe biggest storm ever!',3.5,3);SFX.siren();setTimeout(()=>SFX.siren(),1300)}else{toast(`⚠ EF${ef} TORNADO TOUCHING DOWN!`,2.6,2);SFX.siren()}}
   return t;
@@ -1156,7 +1222,7 @@ function updateTornados(dt,live){
     else{
     // steering
     t.targetT-=dt;
-    if(!t.target||!t.target.alive||t.targetT<0){const cands=props.filter(p=>p.alive&&p.value>=3&&p.tough<=t.ef);t.target=cands.length?cands[Math.floor(Math.random()*cands.length)]:null;t.targetT=25}
+    if(!t.target||!t.target.alive||t.targetT<0){const cands=props.filter(p=>p.alive&&p.value>=3&&p.tough<=t.ef&&Math.hypot(p.x-t.x,p.z-t.z)<350);t.target=cands.length?cands[Math.floor(Math.random()*cands.length)]:null;t.targetT=25}
     let turn=(Math.random()-.5)*1.2;
     if(t.target){const want=Math.atan2(t.target.z-t.z,t.target.x-t.x);let d=want-t.heading;d=Math.atan2(Math.sin(d),Math.cos(d));turn+=d*.35}
     if(Math.abs(t.x)>HALF-50||Math.abs(t.z)>HALF-50){const want=Math.atan2(-t.z,-t.x);let d=want-t.heading;d=Math.atan2(Math.sin(d),Math.cos(d));turn+=d*1.5}
@@ -1172,6 +1238,7 @@ function updateTornados(dt,live){
     t.scarAcc+=sp*dt;if(t.scarAcc>1.6){t.scarAcc=0;for(let j=0;j<4;j++){const a=Math.random()*6.283,d=Math.random()*Rc*.8;scarAt(t.x+Math.cos(a)*d,t.z+Math.sin(a)*d,Rc*rand(.18,.4),.16)}}
     // capture props
     for(const p of props){
+      if(p.kind==='rig'&&p.alive&&!p.tipped&&!p.inAir&&p.tough>t.ef&&Math.hypot(p.x-t.x,p.z-t.z)<Rc*.8+p.r*.5){tipRig(p,t);continue}
       if(!p.alive||p.inAir||p.tough>t.ef)continue;
       const dx=p.x-t.x,dz=p.z-t.z,reach=Rc*.8+p.r*.5;
       if(dx*dx+dz*dz<reach*reach)capture(p,t,live);
@@ -1192,7 +1259,8 @@ function capture(p,t,live){
   p.alive=false;
   if(t.player)rampEat(p);
   if(p.kind==='gas'){explodeGas(p,t,live);return}
-  if(p.animal||['tree','hay','pole','fence','tractor','pickup','windmill','car','chaser'].includes(p.kind)){p.inAir=true;addDebris(p.obj,t,p)}
+  if((p.kind==='pole'&&p.h>5&&Math.random()<.45)||p.kind==='transformer'||p.kind==='pylon')poleZap(p);
+  if(p.animal||['tree','hay','pole','fence','tractor','pickup','windmill','car','chaser','rig','pylon','transformer'].includes(p.kind)){p.inAir=true;addDebris(p.obj,t,p)}
   else{
     // break apart into big jagged chunks (sized to the building) that swirl around the tornado before flying off
     const mats=propMats(p);worldGrp.remove(p.obj);
@@ -1236,6 +1304,13 @@ function updateFire(dt){
       if(f.type==='ball'){m.scale.setScalar(1.5+f.grow*(1-Math.exp(-f.t*5)));m.position.y+=f.rise*dt;m.material.opacity=Math.max(0,1-k*k)}
       else{m.scale.setScalar(2+f.grow*Math.sqrt(k));m.position.y+=f.rise*dt;m.material.opacity=.6*Math.min(1,k*6)*(1-k)}}
     if(f.t>f.life){if(f.m){scene.remove(f.m);f.m.material.dispose()}fireFx.splice(i,1)}}
+}
+// a power pole's transformer blows: blue-white flash, sparks and a buzzing crack
+function poleZap(p){const y=hAt(p.x,p.z)+(p.zapY||9.5),d=Math.hypot(p.x-P.x,p.z-P.z);
+  const m=new THREE.Mesh(BALL,new THREE.MeshBasicMaterial({color:0x9fe0ff,transparent:true,opacity:1,blending:THREE.AdditiveBlending,depthWrite:false,fog:false}));
+  m.renderOrder=49;m.position.set(p.x,y,p.z);scene.add(m);fireFx.push({type:'ball',m,t:0,life:.45,grow:5,rise:0});
+  for(let i=0;i<70;i++){const a=Math.random()*6.283,sp=rand(4,14);spark(p.x,y,p.z,Math.cos(a)*sp,rand(-2,8),Math.sin(a)*sp,rand(.4,1.2),.8,.95,1.6,-12)}
+  game.flash=Math.max(game.flash,clamp(.45-d/500,0,.45));SFX.zap(clamp(1-d/220,.08,1));
 }
 function addDebris(obj,t,prop,swirl){
   const dx=obj.position.x-t.x,dz=obj.position.z-t.z;
@@ -1356,6 +1431,7 @@ const SFX={
   whistle(){tone({f0:500,f1:1900,dur:.9,vol:.05});noiseHit({dur:.3,freq:900,type:'bandpass',vol:.25})},
   pop(v=1){noiseHit({dur:.6,freq:1600,type:'bandpass',vol:.5*v,q:.6});noiseHit({dur:.4,freq:180,vol:.7*v});for(let i=0;i<6;i++)noiseHit({dur:.05,freq:4500,type:'highpass',vol:.12*v,delay:.25+Math.random()*.7})},
   thunder(v=1){noiseHit({dur:3.2,freq:140,vol:.9*v,buf:'brown'});noiseHit({dur:1,freq:500,vol:.35*v})},
+  zap(v=1){noiseHit({dur:.35,freq:3200,type:'bandpass',vol:.45*v,q:.8});tone({f0:120,f1:60,dur:.5,type:'square',vol:.06*v});noiseHit({dur:.8,freq:300,vol:.4*v,delay:.05})},
   crash(v=1){noiseHit({dur:.7,freq:700,vol:.5*v});noiseHit({dur:.4,freq:2500,type:'bandpass',vol:.2*v})},
   thud(){noiseHit({dur:.25,freq:160,vol:.6})},crack(){noiseHit({dur:.18,freq:2200,type:'bandpass',vol:.35})},
   moo(){tone({f0:160,f1:115,dur:.8,type:'sawtooth',vol:.05});tone({f0:162,f1:117,dur:.8,type:'triangle',vol:.08})},
@@ -1365,6 +1441,7 @@ const SFX={
   boom(v=1){noiseHit({dur:2.6,freq:110,vol:1.2*v,buf:'brown'});noiseHit({dur:1,freq:600,vol:.7*v});noiseHit({dur:.5,freq:2800,type:'bandpass',vol:.3*v});noiseHit({dur:1.6,freq:300,vol:.5*v,delay:.15})},
   oink(){tone({f0:420,f1:260,dur:.16,type:'sawtooth',vol:.05});tone({f0:400,f1:250,dur:.16,type:'sawtooth',vol:.05,delay:.2})},
   neigh(){tone({f0:900,f1:600,dur:.7,type:'sawtooth',vol:.035});tone({f0:700,f1:1000,dur:.3,type:'triangle',vol:.04,delay:.05})},
+  horn(v=1){for(const f of [220,277])tone({f0:f,f1:f*.98,dur:.7,type:'sawtooth',vol:.05*v})},
   wreck(){noiseHit({dur:1.2,freq:500,vol:.8});noiseHit({dur:.6,freq:3000,type:'bandpass',vol:.3,delay:.1})},
 };
 
@@ -1540,8 +1617,8 @@ function updateWaves(dt){
 // station are tough 5 here. Storm chasers and traffic can't hurt you; they're just more things to throw.
 let ME=null,cars=[],chasers=[];
 const RAMP={ladder:[1,2,3,4,5,10],need:[0,20,60,130,230,380]};
-const MASS={tree:1,hay:1,pole:1,fence:.5,cow:1,pig:1,horse:1,car:3,chaser:4,tractor:3,pickup:3,windmill:3,house:6,barn:8,silo:5,tower:10,school:12,church:12,gas:10,hq:15};
-const NAMES={house:'FARMHOUSE',barn:'BARN',silo:'SILO',shop:'BUILDING',tower:'WATER TOWER',school:'SCHOOL',church:'CHURCH',gas:'GAS STATION',hq:'BIG GARAGE'};
+const MASS={tree:1,hay:1,pole:1,fence:.5,cow:1,pig:1,horse:1,car:3,rig:6,chaser:4,pylon:4,transformer:2,stack:8,cooling:16,plant:16,tractor:3,pickup:3,windmill:3,house:6,barn:8,silo:5,tower:10,school:12,church:12,gas:10,hq:15};
+const NAMES={house:'FARMHOUSE',barn:'BARN',silo:'SILO',shop:'BUILDING',tower:'WATER TOWER',school:'SCHOOL',church:'CHURCH',gas:'GAS STATION',hq:'BIG GARAGE',plant:'POWER STATION',cooling:'COOLING TOWER',stack:'SMOKESTACK',pylon:'POWER TOWER'};
 const R_ST={level:0,mass:0,boost:100,roarCd:0,camYaw:0,guide:null,guideT:0,strongT:0,townAll:[],won:false,carT:0,chaserT:0,toldChasers:false};
 function massOf(p){return p.kind==='shop'?(p.r>8?14:6):(MASS[p.kind]??1)}
 function setModeUI(){
@@ -1629,32 +1706,45 @@ function carObj(){
   if(r<.6){const tp=propTemplate('tractor');return {obj:tp?tp.g.clone(true):mkTractor(),slow:true}}
   return {obj:buildVehicle(r<.8?'scout':'dually').root};
 }
-function spawnCar(anywhere){
+function spawnCar(anywhere,rigOnly){
   for(let tries=0;tries<30;tries++){
-    const vert=Math.random()<.5,road=vert?(Math.random()<.5?0:150):(Math.random()<.5?0:-150),dir=Math.random()<.5?1:-1,s=rand(-380,380);
+    const vert=Math.random()<.5,road=vert?(Math.random()<.5?0:150):(Math.random()<.5?0:-150),dir=Math.random()<.5?1:-1,s=rand(-HALF+20,HALF-20);
     const x=vert?road-dir*2.5:s,z=vert?s:road+dir*2.5;
-    if(ME&&Math.hypot(x-ME.x,z-ME.z)<(anywhere?80:150))continue;
-    const {obj,slow}=carObj();
-    const p=addProp(obj,x,z,{kind:'car',r:1.8,value:.5,h:2});
-    const c={p,vert,road,dir,speed:slow?rand(6,8):rand(13,19),panic:0};
+    const C=ME||P;if(Math.hypot(x-C.x,z-C.z)<(anywhere?80:150))continue;
+    const rig=rigOnly||Math.random()<.15,{obj,slow}=rig?{obj:mkRig()}:carObj();
+    // big rigs are solid boxes along their road; an EF1-2 tips them over, EF3+ sucks them up (tough 3)
+    const p=addProp(obj,x,z,rig?{kind:'rig',r:4,value:0,h:4.5,tough:3,solid:true,hx:vert?1.4:8.6,hz:vert?8.6:1.4}:{kind:'car',r:1.8,value:.5,h:2});
+    const c={p,vert,road,dir,speed:rig?rand(11,15):slow?rand(6,8):rand(13,19),panic:0,v:0,hornCd:0};
     obj.rotation.y=vert?(dir>0?0:Math.PI):(dir>0?Math.PI/2:-Math.PI/2);cars.push(c);return c;
   }
 }
 function updateTraffic(dt){
   R_ST.carT-=dt;
   for(let i=cars.length-1;i>=0;i--){const c=cars[i],p=c.p;
-    if(!p.alive){cars.splice(i,1);R_ST.carT=Math.max(R_ST.carT,0);continue}
-    const d=Math.hypot(p.x-ME.x,p.z-ME.z);c.panic=lerp(c.panic,d<coreR(ME)*5?1:0,1-Math.exp(-2*dt));
-    const v=c.speed*(1+c.panic*.8)*dt;
-    if(c.vert){p.z+=c.dir*v;if(Math.abs(p.z)>392)p.z=-Math.sign(p.z)*390}else{p.x+=c.dir*v;if(Math.abs(p.x)>392)p.x=-Math.sign(p.x)*390}
+    if(!p.alive||p.tipped){cars.splice(i,1);R_ST.carT=Math.max(R_ST.carT,0);continue}
+    if(ME){const d=Math.hypot(p.x-ME.x,p.z-ME.z);c.panic=lerp(c.panic,d<coreR(ME)*5?1:0,1-Math.exp(-2*dt))}
+    // chase mode: a rig brakes (and honks) when your truck is in its lane ahead
+    let block=false;if(!ME){const ax=c.vert?0:c.dir,az=c.vert?c.dir:0,dx=P.x-p.x,dz=P.z-p.z,ah=dx*ax+dz*az;block=ah>0&&ah<24&&Math.abs(dx*az-dz*ax)<4;
+      c.hornCd-=dt;if(block&&c.hornCd<=0&&Math.abs(c.v)>3&&ah<40){SFX.horn(clamp(1-ah/60,.3,1));c.hornCd=4}}
+    c.v=lerp(c.v,block?0:c.speed*(1+c.panic*.8),1-Math.exp(-(block?4:1)*dt));const v=c.v*dt;
+    if(c.vert){p.z+=c.dir*v;if(Math.abs(p.z)>HALF-8)p.z=-Math.sign(p.z)*(HALF-10)}else{p.x+=c.dir*v;if(Math.abs(p.x)>HALF-8)p.x=-Math.sign(p.x)*(HALF-10)}
     p.obj.position.set(p.x,hAt(p.x,p.z)+(c.panic>.5?Math.abs(Math.sin(game.time*14))*.15:0),p.z);
   }
-  if(cars.length<14&&R_ST.carT<=0){spawnCar(false);R_ST.carT=3}
+  if(cars.length<(ME?14:4)&&R_ST.carT<=0){spawnCar(false,!ME);R_ST.carT=3}
+  for(let i=tips.length-1;i>=0;i--){const q=tips[i],p=q.p;q.k=Math.min(1,q.k+dt*1.6);if(!p.alive||p.inAir){tips.splice(i,1);continue}
+    const e=q.k*q.k,s=Math.sin(e*Math.PI/2)*Math.sign(q.th),ry=p.obj.rotation.y;p.obj.rotation.z=q.th*e;
+    p.obj.position.set(p.x+Math.cos(ry)*2.4*s,hAt(p.x,p.z)+1.3*Math.abs(s),p.z-Math.sin(ry)*2.4*s);if(q.k>=1)tips.splice(i,1)}
 }
+// a tornado too small to lift a big rig knocks it onto its side, away from the tornado
+const tips=[];
+function tipRig(p,t){p.tipped=true;const ry=p.obj.rotation.y,side=(p.x-t.x)*Math.cos(ry)-(p.z-t.z)*Math.sin(ry);
+  p.obj.rotation.order='YXZ';tips.push({p,k:0,th:(side>=0?-1:1)*Math.PI/2});
+  if(p.hx<p.hz)p.hx=2.6;else p.hz=2.6;
+  SFX.wreck();if(t.player)toast('TIPPED IT OVER!\nGrow to EF3 to suck up big rigs',2.4,1)}
 // ---- storm chasers: they drive out to you, circle you filming and pop fireworks. Harmless; suck them up!
 function spawnChaser(){
   for(let tries=0;tries<40;tries++){const a=Math.random()*6.283,d=rand(160,240),x=ME.x+Math.cos(a)*d,z=ME.z+Math.sin(a)*d;
-    if(Math.abs(x)>370||Math.abs(z)>370||!farFromSolids(x,z,4))continue;
+    if(Math.abs(x)>HALF-30||Math.abs(z)>HALF-30||!farFromSolids(x,z,4))continue;
     const key=['dually','scout','ironclad'][Math.floor(Math.random()*3)],v=buildVehicle(key);
     const p=addProp(v.root,x,z,{kind:'chaser',r:2,value:1,h:3});
     const c={p,h:Math.atan2(ME.x-x,ME.z-z),speed:0,top:key==='scout'?24:key==='ironclad'?15:19,wheels:v.wheels,orbit:Math.random()<.5?1:-1,fwT:rand(3,6)};
@@ -1675,7 +1765,7 @@ function updateChasers(dt){
     const a=Math.atan2(p.z-ME.z,p.x-ME.x)+c.orbit*.5,tx=ME.x+Math.cos(a)*ring,tz=ME.z+Math.sin(a)*ring;
     const want=Math.atan2(tx-p.x,tz-p.z);let dh=want-c.h;dh=Math.atan2(Math.sin(dh),Math.cos(dh));c.h+=clamp(dh,-1.6*dt,1.6*dt);
     c.speed=lerp(c.speed,d>ring*1.6?c.top:c.top*.6,1-Math.exp(-1.5*dt));
-    const o={x:p.x+Math.sin(c.h)*c.speed*dt,z:p.z+Math.cos(c.h)*c.speed*dt};pushOut(o,2);p.x=clamp(o.x,-390,390);p.z=clamp(o.z,-390,390);
+    const o={x:p.x+Math.sin(c.h)*c.speed*dt,z:p.z+Math.cos(c.h)*c.speed*dt};pushOut(o,2);p.x=clamp(o.x,-HALF+10,HALF-10);p.z=clamp(o.z,-HALF+10,HALF-10);
     p.obj.position.set(p.x,hAt(p.x,p.z),p.z);p.obj.rotation.y=c.h;for(const w of c.wheels)w.rotation.x+=c.speed*dt/.6;
     c.fwT-=dt;if(c.fwT<=0&&d<ring*1.8){c.fwT=rand(3,6);burst(ME.x+rand(-Rc,Rc),rand(25,50),ME.z+rand(-Rc,Rc),Math.random())}
   }
@@ -1730,7 +1820,7 @@ function frame(now){
 function commonUpdate(dt,live){
   updateTornados(dt,live);updateDebris(dt);updateCows(dt);updateRockets(dt);updateSparks(dt);updateFallen(dt);
   for(const s of spinners){if(s.userData.spinZ)s.rotation.z-=dt*3;else s.rotation.y+=dt*1.2}
-  updateFire(dt);
+  updateFire(dt);updateSteam(dt);
   for(const z of zones){z.ring.material.opacity=.6+.35*Math.sin(game.time*4);z.beam.material.opacity=.18+.1*Math.sin(game.time*3);z.beam.visible=!(game.state!=='menu'&&Math.hypot(P.x-z.x,P.z-z.z)<z.r+6)}
   
   // storm mood
@@ -1745,7 +1835,7 @@ function commonUpdate(dt,live){
 function playUpdate(dt){
   if(game.mode==='rampage')return rampUpdate(dt);
   const [near,nd]=updatePlayer(dt);
-  commonUpdate(dt,true);updateWaves(dt);updateCamera(dt,near,nd);
+  commonUpdate(dt,true);updateTraffic(dt);updateWaves(dt);updateCamera(dt,near,nd);
   sun.position.set(P.x+60,100,P.z+40);sun.target.position.set(P.x,0,P.z);
   toastT-=dt;if(toastT<=0)$('toast').classList.remove('show');
   if((hudFrame++&1)===0)updateHUD(near,nd);
@@ -1767,7 +1857,7 @@ function clearDynamic(){
   for(const t of tornados)disposeTornado(t);tornados=[];
   debris=[];for(const r of rockets)scene.remove(r.m);rockets=[];spL.fill(0);spPos.fill(-999);
   for(const b of bolts)scene.remove(b.line);bolts=[];
-  ME=null;cars=[];chasers=[];
+  ME=null;cars=[];chasers=[];tips.length=0;
 }
 function setupMenuScene(){clearDynamic();buildWorld(1337);P.x=40;P.z=-30;const t=spawnTornado(3,true);t.x=60;t.z=-40;t.age=10}
 function startGame(){
@@ -1775,7 +1865,7 @@ function startGame(){
   setModeUI();
   initAudio();clearDynamic();buildWorld(1337);
   if(truck){scene.remove(truck.root,truck.tr)}truck=buildVehicle(game.veh);scene.add(truck.root,truck.tr);
-  const v=VEH[game.veh];Object.assign(P,{hp:100,fw:v.fw,tank:v.tank,fwCd:0,wreck:null,hintT:0});placeTruckAtHQ();
+  const v=VEH[game.veh];Object.assign(P,{hp:100,fw:v.fw,tank:v.tank,fwCd:0,wreck:null,hintT:0});placeTruckAtHQ();R_ST.carT=0;for(let i=0;i<4;i++)spawnCar(true,true);
   camPos.set(P.x-30,10,P.z);lookAt.set(P.x,2,P.z);
   Object.assign(game,{wave:0,score:0,kills:0,dmg:0,queue:[],between:0,storm:0,state:'play'});
   buildFwIcons();
