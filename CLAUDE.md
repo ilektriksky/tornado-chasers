@@ -116,6 +116,8 @@ Done:
 3. **Two players.** Split-screen co-op with separate cameras, keyboard plus Gamepad API controls, and team-up bonuses. Possibly also a shared-truck mode where one player drives and the other runs the fireworks and absorber.
 4. **Multi-device mode**, hosted on the owner's home server (a Mac). Planned for after the models.
 5. **Nice to have:** cameras that avoid tornado clipping, a dust trail behind the truck.
+6. **Possible future: rescue mission.** A farmer radios for help mid-wave; race there, pick up their animals or family and get them to a storm shelter before the tornado arrives. Tabled by the owner, not scheduled.
+7. **Idea list not yet picked** (offered to the owner, none chosen yet): rain drops on the camera and mud spray, hail, a truck that gets muddy and dented (washed and fixed at HQ), sunset storms (a SUNSET choice beside Day/Night), wind pulling crops, trees and dust toward the tornado, a weather radio voice (browser speech) with a mini radar, dirt-ramp jumps and stunt points, and a golden cow hunt that unlocks gold paint. The owner said no to storm photos.
 
 ## Working agreements
 
