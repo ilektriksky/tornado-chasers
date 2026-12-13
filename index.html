@@ -811,7 +811,7 @@ function litWindows(p,m,def){const W=p.win={on:{value:0},seed:{value:Math.random
   m.traverse(c=>{if(!c.isMesh)return;const one=!Array.isArray(c.material),ms=[].concat(c.material).map(mt=>{
     if(!(def.glass?def.glass.test(mt.name||''):mt.map))return mt;if(!done.has(mt))done.set(mt,winMat(mt,W,mask));return done.get(mt)});c.material=one?ms[0]:ms})}
 function useModel(obj,key,rot){obj.userData.model=key;obj.userData.modelRot=rot||0;return obj}
-function onPropModelLoaded(key){for(const p of props)if(p.obj.userData.model===key)swapProp(p)}
+function onPropModelLoaded(key){let n=0;for(const p of props)if(p.obj.userData.model===key){swapProp(p);n++}if(n&&worldGrp)rebuildInstances()}
 
 // one-off buildings out in the county. Fixed spots (no R()), flattened in bakeTerrain and kept clear of trees and hay.
 // the outer ring's farms (fixed spots; the power station sits at PLANT)
@@ -943,8 +943,26 @@ function buildWorld(seed){
   for(const [x,z,ry] of spots){const o=mkLamp();o.rotation.y=ry;const p=addProp(o,x,z,{kind:'lamp',r:.3,value:.2,h:7,zapY:6.9});
     const ax=x+Math.cos(ry)*2.2,az=z-Math.sin(ry)*2.2,pool=new THREE.Mesh(LAMP.poolGeo,LAMP.pool);
     pool.rotation.x=-Math.PI/2;pool.position.set(ax,hAt(ax,az)+.06,az);pool.visible=false;worldGrp.add(pool);lamps.push({p,pool,...o.userData.lamp,fl:0,dark:false})}
-  groundDirty=true;
+  groundDirty=true;rebuildInstances();
 }
+// ---- Batching: identical props that stand still (poles and stop signs, hay, fences: hundreds of them) are drawn by one InstancedMesh
+// per model part instead of one draw call each. Their own meshes are hidden while they stand; unfreeze(p) (when one falls, leans
+// or is captured) collapses its instance and shows its own meshes again. Props are grouped by the exact geometry+material list.
+const INST_KINDS=new Set(['pole','hay','fence']),_zeroM=new THREE.Matrix4().makeScale(0,0,0);let instMeshes=[];
+function rebuildInstances(){
+  for(const m of instMeshes)worldGrp.remove(m);instMeshes=[];
+  const groups=new Map();
+  for(const p of props){if(p.inst){p.inst=null;p.obj.traverse(o=>{if(o.isMesh)o.visible=true})}
+    if(!INST_KINDS.has(p.kind)||!p.alive||p.inAir||p.fallen)continue;
+    const ms=[];p.obj.updateMatrixWorld(true);p.obj.traverse(o=>{if(o.isMesh&&o.visible&&!Array.isArray(o.material))ms.push(o)});if(!ms.length)continue;
+    const sig=ms.map(o=>o.geometry.uuid+'/'+o.material.uuid).join('|');if(!groups.has(sig))groups.set(sig,[]);groups.get(sig).push({p,ms})}
+  for(const list of groups.values()){if(list.length<4)continue;
+    const parts=list[0].ms.map(o=>{const im=new THREE.InstancedMesh(o.geometry,o.material,list.length);im.castShadow=o.castShadow;im.receiveShadow=o.receiveShadow;im.frustumCulled=false;worldGrp.add(im);instMeshes.push(im);return im});
+    list.forEach(({p,ms},i)=>{ms.forEach((o,j)=>{parts[j].setMatrixAt(i,o.matrixWorld);o.visible=false});p.inst={parts,i}})}}
+function unfreeze(p){const q=p.inst;if(!q)return;p.inst=null;for(const im of q.parts){im.setMatrixAt(q.i,_zeroM);im.instanceMatrix.needsUpdate=true}p.obj.traverse(o=>{if(o.isMesh)o.visible=true})}
+// props past the far end of the fog can't be seen at all, so don't draw them (checked a few times a second)
+let cullT=0;function cullFar(dt){if((cullT-=dt)>0)return;cullT=.25;const far=scene.fog.far+12,c=camera.position;
+  for(const p of props){const v=p.inAir||!p.alive||Math.hypot(p.x-c.x,p.z-c.z)<far+Math.max(p.r||1,p.hx||0,p.hz||0);if(p.obj.visible!==v)p.obj.visible=v}}
 
 // ================= VEHICLES =================
 const VEH={
@@ -1480,7 +1498,7 @@ function leaveWreck(p,mats){
     const x=side?p.x+e*hx:p.x+rand(-hx,hx)*.7,z=side?p.z+rand(-hz,hz)*.7:p.z+e*hz;P.push(wPart(WBOX,x,y0+ht/2,z,side?.3:len,ht,side?len:.3,0,0,rand(-.08,.08),pc()))} // broken wall stubs
   const m=new THREE.Mesh(mergeParts(P),WRECK_MAT);m.castShadow=m.receiveShadow=true;worldGrp.add(m)}
 function capture(p,t,live){
-  p.alive=false;
+  unfreeze(p);p.alive=false;
   if(t.player||t.baby)rampEat(p);
   if(p.kind==='gas'){explodeGas(p,t,live);return}
   if(p.kind==='plant')blackout();
@@ -1812,8 +1830,8 @@ function updatePlayer(dt){
   for(const p of props){
     if(!p.alive||p.inAir||p.solid)continue;const dx=p.x-P.x,dz=p.z-P.z,d2=dx*dx+dz*dz;if(d2>9)continue;
     if(p.kind==='tree'&&!p.fallen&&Math.abs(P.speed)>4){p.fallen=true;p.fallT=0;p.obj.rotation.y=P.h+(P.speed<0?Math.PI:0);SFX.crack();P.speed*=.85}
-    else if((p.kind==='pole'||p.kind==='fence'||p.kind==='lamp')&&!p.fallen&&Math.abs(P.speed)>4){p.fallen=true;p.fallT=0;p.obj.rotation.order='YXZ';p.obj.rotation.y=P.h;SFX.crack();P.speed*=.8;if(p.kind==='lamp')poleZap(p)}
-    else if(p.kind==='hay'||p.animal){const d=Math.sqrt(d2)||.01;p.x=P.x+dx/d*3;p.z=P.z+dz/d*3;p.obj.position.set(p.x,hAt(p.x,p.z),p.z);if(p.kind==='hay')p.obj.rotation.y+=.3;if(p.animal&&P.mooCd<=0){SFX[p.kind==='pig'?'oink':p.kind==='horse'?'neigh':'moo']();P.mooCd=2}}
+    else if((p.kind==='pole'||p.kind==='fence'||p.kind==='lamp')&&!p.fallen&&Math.abs(P.speed)>4){unfreeze(p);p.fallen=true;p.fallT=0;p.obj.rotation.order='YXZ';p.obj.rotation.y=P.h;SFX.crack();P.speed*=.8;if(p.kind==='lamp')poleZap(p)}
+    else if(p.kind==='hay'||p.animal){unfreeze(p);const d=Math.sqrt(d2)||.01;p.x=P.x+dx/d*3;p.z=P.z+dz/d*3;p.obj.position.set(p.x,hAt(p.x,p.z),p.z);if(p.kind==='hay')p.obj.rotation.y+=.3;if(p.animal&&P.mooCd<=0){SFX[p.kind==='pig'?'oink':p.kind==='horse'?'neigh':'moo']();P.mooCd=2}}
   }
   // fireworks
   P.fwCd-=dt;P.fw=Math.min(v.fw,P.fw+dt/D.fwRegen);
@@ -2192,6 +2210,7 @@ function frame(now){
   renderFrame();
 }
 function commonUpdate(dt,live){
+  cullFar(dt);
   NIGHT.lit=game.night?.14+game.flash*.9:1;
   updateTornados(dt,live);updateDebris(dt);updateCows(dt);updateRockets(dt);updateSparks(dt);updateFallen(dt);
   for(const s of spinners){if(s.userData.spinZ)s.rotation.z-=dt*3;else s.rotation.y+=dt*1.2}

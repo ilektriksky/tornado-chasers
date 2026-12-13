@@ -15,6 +15,7 @@ Rules that describe how the game works belong in [CLAUDE.md](../CLAUDE.md); this
 - **EffectComposer with an MSAA render target has pixel ratio 1.** Passing the renderer's pixel ratio to it doubled the resolution. Use the composer's own ratio (`cpr0`) times `resScale`.
 - **Frame-time targets must be reachable at 60 Hz.** A "good" threshold of 15 ms can never be hit on a 60 Hz screen, so resolution never climbed back. `adaptRes` uses < 18.5 ms for 5 s.
 - **Flying debris casting shadows doubled the draw calls** of a big storm. Debris now casts none, and is capped at 160.
+- **Draw calls are the lever, not matrix updates** (measured 2026-12-13): a chase frame made ~1000 draw calls (poles alone 254), while updating all 6000 object matrices took 0.45 ms. Batching identical standing props and skipping props past the fog cut calls ~31% with no visible change. Measure with `renderer.info.render.calls` after one `renderer.render` (set `info.autoReset=false`).
 - **Prefer one draw call for many small things:** the debris swarm is one instanced mesh moved entirely in the vertex shader; stumps are one `InstancedMesh`; each building wreck is one merged mesh with vertex colours.
 - **Self-lit `ShaderMaterial`s ignore scene lights**, so night mode had to dim the storm shaders itself (`uLit`).
 - **Lambert lighting is per vertex**, so truck headlights on the big ground mesh looked blotchy. They are drawn per pixel in the ground and grass shaders instead.
