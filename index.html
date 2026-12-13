@@ -816,7 +816,7 @@ function farOK(x,z,list,d){for(const q of list)if(Math.hypot(q.x-x,q.z-z)<d)retu
 function buildWorld(seed){
   if(worldGrp){scene.remove(worldGrp)}
   worldGrp=new THREE.Group();scene.add(worldGrp);
-  props=[];solids=[];cows=[];zones=[];spinners=[];totalValue=0;
+  props=[];NIGHT.black=false;solids=[];cows=[];zones=[];spinners=[];totalValue=0;
   for(const f of fireFx)if(f.m)scene.remove(f.m);fireFx.length=0;boomShake=0;
   R=mulberry32(seed);
   drawGroundBase();
