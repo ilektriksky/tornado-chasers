@@ -62,6 +62,7 @@ html,body{height:100%;margin:0;overflow:hidden;background:var(--sky);color:var(-
 #tAbsorb{right:calc(18px + env(safe-area-inset-right,0px));bottom:calc(120px + env(safe-area-inset-bottom,0px));border-color:var(--absorb)}
 .tb.ramp{width:96px;height:96px;font-size:15px}body:not(.rampage) .tb.ramp{display:none}
 .tb.chase{width:88px;height:88px;font-size:14px;right:calc(164px + env(safe-area-inset-right,0px));bottom:calc(164px + env(safe-area-inset-bottom,0px));border-color:#ff8a1f}body.rampage .tb.chase{display:none}
+#tDrone{right:calc(264px + env(safe-area-inset-right,0px));bottom:calc(164px + env(safe-area-inset-bottom,0px));border-color:#7dff9a}
 #tThrow{right:calc(164px + env(safe-area-inset-right,0px));bottom:calc(164px + env(safe-area-inset-bottom,0px));border-color:#ffb41f}
 #tBaby{right:calc(286px + env(safe-area-inset-right,0px));bottom:calc(36px + env(safe-area-inset-bottom,0px));width:86px;height:86px;border-color:#b78cff}
 body.touch #keys{display:none}
@@ -158,14 +159,15 @@ body.touch #rbl .lbl{font-size:10px}
     <div id="strRow"><div class="lbl">STRENGTH</div><div class="bar"><i id="strbar" style="background:var(--good)"></i></div></div>
   </div>
   <div id="toast"></div>
-  <div id="keys">W A S D or arrows to drive · SPACE fireworks · hold E absorber · R probe · P pause</div>
+  <div id="keys">W A S D or arrows to drive · SPACE fireworks · hold E absorber · R probe · G drone · P pause</div>
 </div>
 
 <div id="touch" class="hidden">
   <div id="tStick"><div id="stickBase"><div id="stickKnob"></div></div></div>
   <div class="tb act" id="tFire" data-k="fire">FIRE<br>WORKS</div>
   <div class="tb act" id="tAbsorb" data-k="absorb">ABSORB</div>
-  <div class="tb chase" id="tProbe" data-k="probe">PROBE<br><span id="probeN">3</span></div>
+  <div class="tb chase" id="tDrone" data-k="drone"><span>DRONE<br><span id="droneN"></span></span></div>
+  <div class="tb chase" id="tProbe" data-k="probe"><span>PROBE<br><span id="probeN">3</span></span></div>
   <div class="tb ramp" id="tThrow" data-k="throw">THROW</div>
   <div class="tb ramp" id="tBaby" data-k="baby">BABIES</div>
 </div>
@@ -1912,7 +1914,7 @@ function updatePlayer(dt){
       for(let i=0;i<7;i++){const a=Math.random()*6.283;spark(P.tx+rand(-.5,.5),hAt(P.tx,P.tz)+truck.sprayY,P.tz+rand(-.5,.5),Math.cos(a)*rand(1,5)+(near.x-P.tx)*.3,rand(16,30),Math.sin(a)*rand(1,5)+(near.z-P.tz)*.3,rand(1.2,1.8),.45,.7,1,2)}
       if(near.power<=0)killTornado(near)}
   }
-  updateProbes(dt,near,nd);
+  updateProbes(dt);updateDrone(dt);
   // refill zones
   let inZone=false;for(const z of zones)if(Math.hypot(P.x-z.x,P.z-z.z)<z.r)inZone=true;
   if(inZone&&P.probes<3){P.probes=3;$('probeN').textContent=3}
@@ -1988,7 +1990,7 @@ function setModeUI(){
   const r=game.mode==='rampage';document.body.classList.toggle('rampage',r);
   $('lWave').textContent=r?'SIZE':'WAVE';$('lKills').textContent=r?'SMASHED':'STOPPED';$('lDmg').textContent=r?'TOWN LEFT':'TOWN DAMAGE';
   $('tFire').innerHTML=r?'BOOST':'FIRE<br>WORKS';$('tAbsorb').textContent=r?'ROAR':'ABSORB';
-  $('keys').textContent=r?'W A S D move · hold SPACE boost · E roar · Q babies · F throw · P pause':'W A S D or arrows to drive · SPACE fireworks · hold E absorber · R probe · P pause';
+  $('keys').textContent=r?'W A S D move · hold SPACE boost · E roar · Q babies · F throw · P pause':'W A S D or arrows to drive · SPACE fireworks · hold E absorber · R probe · G drone · P pause';
 }
 function startRampage(){
   setModeUI();initAudio();clearDynamic();buildWorld(1337);
@@ -2351,6 +2353,32 @@ function updateProbes(dt){
         t.scan=Math.min(100,t.scan+25);game.score+=150;toast('PROBE HIT! +150\nData from inside the tornado!',2.2,2);SFX.win();break}}continue}
     q.fly+=dt;const t=q.t,a=q.fly*3,r=coreR(t)*.5;q.m.position.set(t.x+Math.cos(a)*r,hAt(t.x,t.z)+q.fly*10,t.z+Math.sin(a)*r);q.m.rotation.x+=dt*5;q.m.rotation.z+=dt*3;
     if(q.fly>3.5){scene.remove(q.m);PROBES.splice(i,1)}}}
+// ---- scout drone (G / DRONE): flies from the truck to the nearest tornado, circles it scanning for 5 s (+8 scan a second), comes home.
+// 25 s to recharge. Lets you start the scan from a safe distance.
+const DRONE={st:'home',cd:0,k:0,t:null,m:new THREE.Group(),rot:[]};
+{const d=DRONE.m,body=new THREE.Mesh(new THREE.BoxGeometry(.7,.18,.7),M(0x2a2e34));d.add(body);const rg=new THREE.CylinderGeometry(.32,.32,.03,10),ag=new THREE.BoxGeometry(1.5,.06,.08);
+  for(const r of [Math.PI/4,-Math.PI/4]){const a=new THREE.Mesh(ag,M(0x2a2e34));a.rotation.y=r;d.add(a)}
+  for(let i=0;i<4;i++){const a=i*Math.PI/2+Math.PI/4,p=new THREE.Mesh(rg,new THREE.MeshBasicMaterial({color:0xcfd6dc,transparent:true,opacity:.45}));p.position.set(Math.cos(a)*.7,.12,Math.sin(a)*.7);d.add(p);DRONE.rot.push(p)}
+  const lamp=new THREE.Mesh(new THREE.SphereGeometry(.09,6,5),new THREE.MeshBasicMaterial({color:0x7dff9a}));lamp.position.set(0,-.12,.35);d.add(lamp);d.scale.setScalar(1.6);d.visible=false;scene.add(d)}
+function updateDrone(dt){const D0=DRONE,m=D0.m;
+  if(P.droneQ||T.drone){P.droneQ=false;if(D0.st==='home'&&D0.cd<=0){let best=null,bd=260;for(const t of tornados){if(t.dying)continue;const d=Math.hypot(t.x-P.x,t.z-P.z);if(d<bd){bd=d;best=t}}
+      if(!best){if(!(P.droneMsg>0)){toast('No tornado close enough\nfor the drone.',1.6,1);P.droneMsg=2}}
+      else{D0.st='out';D0.t=best;D0.k=0;m.visible=true;m.position.set(P.x,hAt(P.x,P.z)+3,P.z);toast('DRONE UP!\nIt will scan the tornado for you.',1.8,1);SFX.refill()}}}
+  P.droneMsg-=dt;
+  if(D0.st==='home'){if(D0.cd>0){D0.cd-=dt;const n=Math.ceil(Math.max(0,D0.cd));if(D0.shown!==n){D0.shown=n;$('droneN').textContent=n?n+'s':''}}return}
+  for(const r of D0.rot)r.rotation.y+=dt*40;
+  const t=D0.t;if(D0.st!=='back'&&(!t||t.dying))D0.st='back';
+  let tx,ty,tz;
+  if(D0.st==='back'){tx=P.x;tz=P.z;ty=hAt(P.x,P.z)+3}
+  else{const a=game.time*.9,r=coreR(t)*1.6+8;tx=t.x+Math.cos(a)*r;tz=t.z+Math.sin(a)*r;ty=hAt(t.x,t.z)+22}
+  const dx=tx-m.position.x,dy=ty-m.position.y,dz=tz-m.position.z,d=Math.hypot(dx,dy,dz),sp=Math.min(d,(D0.st==='scan'?30:38)*dt);
+  if(d>.01)m.position.set(m.position.x+dx/d*sp,m.position.y+dy/d*sp,m.position.z+dz/d*sp);
+  m.rotation.y=Math.atan2(dx,dz);m.rotation.x=clamp(Math.hypot(dx,dz)*.02,0,.35);
+  if(D0.st==='out'&&d<6){D0.st='scan';D0.k=0}
+  if(D0.st==='scan'){D0.k+=dt;t.scan=Math.min(100,t.scan+8*dt);t.tint=Math.min(1,t.tint+dt*2);
+    if(Math.random()<dt*6)spark(m.position.x,m.position.y-.3,m.position.z,(t.x-m.position.x)*.8,(hAt(t.x,t.z)+15-m.position.y)*.8,(t.z-m.position.z)*.8,.8,.5,1.6,.7,0);
+    if(D0.k>5||t.scan>=100){D0.st='back';toast(t.scan>=100?'DRONE SCAN DONE!\nNow ABSORB it!':'Drone coming home.',1.8,1)}}
+  if(D0.st==='back'&&d<2){D0.st='home';D0.cd=25;D0.shown=-1;m.visible=false}}
 function playUpdate(dt){
   if(game.mode==='rampage')return rampUpdate(dt);
   const [near,nd]=updatePlayer(dt);
@@ -2377,7 +2405,7 @@ function clearDynamic(){
   debris=[];for(const r of rockets)scene.remove(r.m);rockets=[];spL.fill(0);spPos.fill(-999);
   for(const b of bolts)scene.remove(b.line);bolts=[];
   for(const f of FISH)scene.remove(f.m);FISH.length=0;
-  for(const q of PROBES)scene.remove(q.m);PROBES.length=0;
+  for(const q of PROBES)scene.remove(q.m);PROBES.length=0;DRONE.st='home';DRONE.cd=0;DRONE.m.visible=false;
   ME=null;cars=[];chasers=[];tips.length=0;clearClear();dropCell();
 }
 function setupMenuScene(){clearDynamic();buildWorld(1337);P.x=40;P.z=-30;const t=spawnTornado(3,true);t.x=60;t.z=-40;t.age=10}
@@ -2415,7 +2443,7 @@ function toMenu(){
 }
 
 // ================= INPUT / MENU UI =================
-addEventListener('keydown',e=>{keys[e.code]=true;if(e.code==='Space'&&!e.repeat)P.fireQ=true;if(e.code==='KeyR'&&!e.repeat)P.probeQ=true;if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault();if(e.code==='KeyP'||e.code==='Escape')togglePause();if(AU.ctx&&AU.ctx.state==='suspended'&&game.state==='play')AU.ctx.resume()});
+addEventListener('keydown',e=>{keys[e.code]=true;if(e.code==='Space'&&!e.repeat)P.fireQ=true;if(e.code==='KeyR'&&!e.repeat)P.probeQ=true;if(e.code==='KeyG'&&!e.repeat)P.droneQ=true;if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault();if(e.code==='KeyP'||e.code==='Escape')togglePause();if(AU.ctx&&AU.ctx.state==='suspended'&&game.state==='play')AU.ctx.resume()});
 addEventListener('keyup',e=>{keys[e.code]=false});
 addEventListener('blur',()=>{for(const c in keys)keys[c]=false;if(game.state==='play')togglePause()});
 const isTouch=matchMedia('(pointer:coarse)').matches||('ontouchstart' in window);
