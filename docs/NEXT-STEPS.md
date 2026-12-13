@@ -4,7 +4,7 @@ What to do next, in order. Keep it short: when a step is done, delete it here an
 
 ## Now
 
-1. **Owner to pick the next features** from the Candidates in [BACKLOG.md](BACKLOG.md). Recommended: *wind pulling toward the tornado* (graphics) and *jumps and stunts* (fun).
+1. **Build the Picked list** in [BACKLOG.md](BACKLOG.md): super tornadoes, baby tornadoes, throw stuff, and the fight-back mode (Rampage step 2). The owner also asked for 2 Be the Tornado graphics/realism ideas (offered 2026-12-12, awaiting a pick).
 2. **Check on the iPhone 17 Pro Max** (the owner's test phone): night mode, lit windows, the debris swarm, wreckage piles, the garage and the sky lighting have only been tested in headless Chromium. Watch the frame rate in big storms and late in a Rampage game, when many wrecks and stumps have piled up.
 
 ## Known rough edges (small fixes, do when nearby)
@@ -15,4 +15,4 @@ What to do next, in order. Keep it short: when a step is done, delete it here an
 
 ## After that
 
-See **Roadmap** in [BACKLOG.md](BACKLOG.md): Rampage step 2 first, once the kids have played step 1.
+See **Roadmap** in [BACKLOG.md](BACKLOG.md).
