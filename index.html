@@ -698,19 +698,19 @@ function mkZone(x,z,r){
 // now or when the file finishes loading, and resizes the collider (box: hx/hz, round: r) and camera height h to fit.
 const PROP_MODELS={
   barn:{file:'models/barn.glb',fit:{d:14},col:0xa3352b,box:true},
-  farmhouse:{file:'models/farmhouse.glb',fit:{d:10},col:0xe2e0da,box:true},
+  farmhouse:{file:'models/farmhouse.glb',win:'textures/win-farmhouse.png',fit:{d:10},col:0xe2e0da,box:true},
   silo:{file:'models/grain-silo.glb',fit:{h:13},col:0x5d6266},
   cow:{file:'models/holstein-cow.glb',fit:{d:3},rotY:Math.PI/2},
-  storeBuff:{file:'models/buff-brick-storefront.glb',fit:{w:10},col:0xc4a273,box:true},
-  storeDark:{file:'models/dark-brick-storefront.glb',fit:{w:10},col:0x5e3c30,box:true},
-  storeRed:{file:'models/red-brick-storefront.glb',fit:{w:10},col:0x9a3b2c,box:true},
+  storeBuff:{file:'models/buff-brick-storefront.glb',win:'textures/win-storeBuff.png',fit:{w:10},col:0xc4a273,box:true},
+  storeDark:{file:'models/dark-brick-storefront.glb',win:'textures/win-storeDark.png',fit:{w:10},col:0x5e3c30,box:true},
+  storeRed:{file:'models/red-brick-storefront.glb',win:'textures/win-storeRed.png',fit:{w:10},col:0x9a3b2c,box:true},
   tower:{file:'models/steel-water-tower.glb',fit:{h:24},col:0x7f99a8},
-  officeBrick:{file:'models/office-brick.glb',fit:{w:20},col:0x8a3b2c,box:true},
-  officeModern:{file:'models/office-modern.glb',fit:{w:20},col:0x9a9488,box:true},
-  garage:{file:'models/hq-garage.glb',fit:{w:18},box:true},          // its "dish" node spins
-  fireStation:{file:'models/fire-station.glb',fit:{w:18},box:true},
-  school:{file:'models/school.glb',fit:{w:22},col:0x8a3b2c,box:true},
-  church:{file:'models/church.glb',fit:{d:18},col:0xe9e4d8,box:true},
+  officeBrick:{file:'models/office-brick.glb',win:'textures/win-officeBrick.png',fit:{w:20},col:0x8a3b2c,box:true},
+  officeModern:{file:'models/office-modern.glb',glass:/glass|glaz/i,fit:{w:20},col:0x9a9488,box:true},
+  garage:{file:'models/hq-garage.glb',glass:/glazing/i,fit:{w:18},box:true},          // its "dish" node spins
+  fireStation:{file:'models/fire-station.glb',win:'textures/win-fireStation.png',fit:{w:18},box:true},
+  school:{file:'models/school.glb',win:'textures/win-school.png',fit:{w:22},col:0x8a3b2c,box:true},
+  church:{file:'models/church.glb',win:'textures/win-church.png',fit:{d:18},col:0xe9e4d8,box:true},
   gas:{file:'models/gas-station.glb',fit:{d:18},col:0xd8d4cc,box:true},
   gasWreck:{file:'models/gas-station-destroyed.glb',like:'gas'},   // Meshy: same origin and scale as the intact station, never re-centre it
   hay:{file:'models/hay-bale.glb',fit:{h:2.2}},
@@ -743,8 +743,23 @@ function swapProp(p){
   const turned=Math.round(((o.rotation.y+(o.userData.modelRot||0))/(Math.PI/2)))%2!==0; // buildings sit at 90° steps
   const hx=turned?tpl.hz:tpl.hx,hz=turned?tpl.hx:tpl.hz;
   if(def.col)p.mat=M(def.col);
+  if(def.win||def.glass)litWindows(p,m,def);
   if(p.solid){p.h=tpl.h*(o.userData.modelScale||1);if(def.box){p.hx=hx;p.hz=hz;p.r=Math.max(hx,hz)}else{p.r=Math.max(hx,hz)*.85;delete p.hx}}
 }
+// lit windows at night: each building gets its own copy of its textured (or glass) materials, glowing where a window mask
+// (textures/win-*.png, same UVs as the model's atlas) is white. 3 m cells in world space decide which windows are lit.
+const winTexs={};
+function winTex(url){if(!winTexs[url]){const t=new THREE.TextureLoader().load(url);t.flipY=false;winTexs[url]=t}return winTexs[url]} // glTF UVs are not flipped
+function winMat(mt,W,mask){const n=mt.clone();
+  n.onBeforeCompile=sh=>{sh.uniforms.uWinOn=W.on;sh.uniforms.uWinSeed=W.seed;sh.uniforms.uWinMask={value:mask};
+    sh.vertexShader='varying vec3 vWinP;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvWinP=(modelMatrix*vec4(transformed,1.0)).xyz;');
+    sh.fragmentShader='varying vec3 vWinP;uniform float uWinOn,uWinSeed;uniform sampler2D uWinMask;\n'+sh.fragmentShader.replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
+      if(uWinOn>0.0){float h=fract(sin(dot(floor(vWinP/vec3(3.2,3.0,3.2)),vec3(12.9898,78.233,37.719))+uWinSeed)*43758.5453);
+        totalEmissiveRadiance+=uWinOn*step(0.45,h)*${mask?'texture2D(uWinMask,vUv).r':'1.0'}*vec3(1.0,0.74,0.4)*(0.6+0.7*fract(h*13.7));}`)};
+  n.customProgramCacheKey=()=>mask?'winMask':'winGlass';return n}
+function litWindows(p,m,def){const W=p.win={on:{value:0},seed:{value:Math.random()*100}},mask=def.win?winTex(def.win):null,done=new Map();
+  m.traverse(c=>{if(!c.isMesh)return;const one=!Array.isArray(c.material),ms=[].concat(c.material).map(mt=>{
+    if(!(def.glass?def.glass.test(mt.name||''):mt.map))return mt;if(!done.has(mt))done.set(mt,winMat(mt,W,mask));return done.get(mt)});c.material=one?ms[0]:ms})}
 function useModel(obj,key,rot){obj.userData.model=key;obj.userData.modelRot=rot||0;return obj}
 function onPropModelLoaded(key){for(const p of props)if(p.obj.userData.model===key)swapProp(p)}
 
@@ -905,7 +920,7 @@ function prepModel(m){
   const fix=mt=>{if(conv.has(mt))return conv.get(mt);let out;
     if(mt.map){mt.map.encoding=THREE.LinearEncoding;mt.map.anisotropy=4;mt.color.convertLinearToSRGB();
       mt.metalnessMap=null;mt.metalness=0;mt.roughness=Math.max(mt.roughness,.7);mt.envMapIntensity=0;mt.needsUpdate=true;out=mt}
-    else{out=new THREE.MeshLambertMaterial({color:mt.color.clone().convertLinearToSRGB(),side:mt.side,transparent:mt.transparent,opacity:mt.opacity})}
+    else{out=new THREE.MeshLambertMaterial({name:mt.name,color:mt.color.clone().convertLinearToSRGB(),side:mt.side,transparent:mt.transparent,opacity:mt.opacity})}
     conv.set(mt,out);return out};
   m.traverse(o=>{if(!o.isMesh)return;o.castShadow=true;o.receiveShadow=true;o.material=Array.isArray(o.material)?o.material.map(fix):fix(o.material)});
 }
@@ -1302,6 +1317,7 @@ function capture(p,t,live){
   p.alive=false;
   if(t.player)rampEat(p);
   if(p.kind==='gas'){explodeGas(p,t,live);return}
+  if(p.kind==='plant')blackout();
   if((((p.kind==='pole'&&p.h>5)||p.kind==='lamp')&&Math.random()<(game.night?.8:.45))||p.kind==='transformer'||p.kind==='pylon')poleZap(p);
   if(p.animal||['tree','hay','pole','lamp','fence','tractor','pickup','windmill','car','chaser','rig','pylon','transformer'].includes(p.kind)){p.inAir=true;addDebris(p.obj,t,p)}
   else{
@@ -1353,7 +1369,7 @@ function poleZap(p){const y=hAt(p.x,p.z)+(p.zapY||9.5),d=Math.hypot(p.x-P.x,p.z-
   const m=new THREE.Mesh(BALL,new THREE.MeshBasicMaterial({color:0x9fe0ff,transparent:true,opacity:1,blending:THREE.AdditiveBlending,depthWrite:false,fog:false}));
   m.renderOrder=49;m.position.set(p.x,y,p.z);scene.add(m);fireFx.push({type:'ball',m,t:0,life:.45,grow:5,rise:0});
   for(let i=0;i<70;i++){const a=Math.random()*6.283,sp=rand(4,14);spark(p.x,y,p.z,Math.cos(a)*sp,rand(-2,8),Math.sin(a)*sp,rand(.4,1.2),.8,.95,1.6,-12)}
-  nightGlow(p.x,y,p.z,0x9fd8ff,5);game.flash=Math.max(game.flash,clamp(.45-d/500,0,.45));SFX.zap(clamp(1-d/220,.08,1));
+  nightGlow(p.x,y,p.z,0x9fd8ff,5);powerCut(p.x,p.z,70,rand(8,20));game.flash=Math.max(game.flash,clamp(.45-d/500,0,.45));SFX.zap(clamp(1-d/220,.08,1));
 }
 function addDebris(obj,t,prop,swirl){
   obj.traverse(o=>o.castShadow=false); // flying debris shadows doubled the draw calls of a big storm
@@ -1442,14 +1458,22 @@ function updateRockets(dt){
 
 // ================= NIGHT =================
 // NIGHT.lit dims the self-lit storm shaders and dust; lightning lifts it. fxLight is one shared light for explosions, zaps and fires.
-const NIGHT={lit:1,fx:0};
+const NIGHT={lit:1,fx:0,black:false};
+// a zapped pole cuts the power nearby for a while; wrecking the power station blacks out everything, spreading over ~2.5s
+function powerCut(x,z,r,sec){for(const q of props)if((q.win||q.kind==='lamp')&&Math.hypot(q.x-x,q.z-z)<r)q.outT=Math.max(q.outT||0,sec)}
+function blackout(){if(NIGHT.black)return;NIGHT.black=true;for(const q of props)if(q.win||q.kind==='lamp')q.outAt=game.time+rand(.2,2.5);
+  if(game.night&&game.state==='play'){toast('BLACKOUT!\nThe power station is down',2.6,2);game.flash=Math.max(game.flash,.9);SFX.zap(1)}}
+const powered=(q,dt)=>{if(q.outT>0){q.outT-=dt;return false}return !(q.outAt<=game.time)};
 const fxLight=new THREE.PointLight(0xff8030,0,120,1.3);scene.add(fxLight);
 function nightGlow(x,y,z,col,i){if(i<NIGHT.fx*.8)return;fxLight.position.set(x,y,z);fxLight.color.setHex(col);NIGHT.fx=i}
 function updateNight(dt){
   const n=game.night;LAMP.head.visible=LAMP.tail.visible=n;
   GU.uHeadOn.value=n&&truck&&game.mode==='chase'&&game.state!=='menu'?1:0;
   GU.uHead.value.set(P.x+Math.sin(P.h)*2.2,P.z+Math.cos(P.h)*2.2,Math.sin(P.h),Math.cos(P.h));
-  for(const L of lamps){const p=L.p;let on=n&&p.alive&&!p.fallen;
+  for(const p of props)if(p.win){let on=n&&p.alive&&powered(p,dt);
+    if(on){p.wfl=(p.wfl||0)-dt;if(p.wfl<=0){p.wfl=rand(.05,.4);p.wdark=tornados.some(t=>!t.dying&&Math.hypot(p.x-t.x,p.z-t.z)<coreR(t)*4+25)&&Math.random()<.35}on=!p.wdark}
+    p.win.on.value=on?1:0}
+  for(const L of lamps){const p=L.p;let on=n&&p.alive&&!p.fallen&&powered(p,dt);
     if(on){L.fl-=dt;if(L.fl<=0){L.fl=rand(.05,.35);L.dark=tornados.some(t=>!t.dying&&Math.hypot(p.x-t.x,p.z-t.z)<coreR(t)*5+30)&&Math.random()<.4}on=!L.dark} // flicker as a storm closes in
     L.pool.visible=L.c.visible=on;L.h.material=on?LAMP.on:LAMP.off}
   NIGHT.fx*=Math.exp(-dt*2.5);
