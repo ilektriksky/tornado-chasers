@@ -1325,6 +1325,11 @@ function makeTornado(ef,x,z,seed){
   t.rw=t.r;t.wisp=t.rope?0:1;t.dust=t.rope&&ef===1?.55:1;
   t.lx=0;t.lz=0;t.lag=t.rope?2.6:1.2; // the top drifts behind the base when it moves (seconds of travel)
   if(mega)t.base=1.15; // a fat EF10 (asked for by Bridger); the hit zone is unchanged
+  // kinds of tornado (looks only; the hit zone and forces don't change): a narrow stovepipe, a rain-wrapped one hidden in rain until
+  // you're close, or a multi-vortex wedge with little whirls dancing round its base (EF10 always has those)
+  {const r=Math.random();t.style=mega?'multi':t.rope?'rope':ef>=4&&r<.3?'multi':ef>=3&&r<.55?'rain':ef>=2&&ef<=4&&r<.8?'stove':'classic'}
+  if(t.style==='stove'){t.base=.3+vis*.03;t.flare=.45;t.pow=1.2;t.bk=.7;t.bf=1.6}
+  if(t.style==='multi'&&!mega)t.base*=1.25;
   ef=vis; // the rest of this function only uses ef for looks
   t.power=t.maxPower;
   // dust / debris cloud and outer wisps (soft sprites)
@@ -1351,8 +1356,8 @@ function makeTornado(ef,x,z,seed){
     {m:new THREE.Mesh(STORM_GEO,stormMat(0,{...sh,seed:s+7,base:t.base,dens:t.rope?.3:.55,spin:2.0,low:t.mega?0x24211e:0x5a4c3e,high:t.mega?0x3a3d42:0x7d838a,wob:t.rope?.8:1.6})),kind:'core',rs:t.rope?1.35:1.12},
     {m:new THREE.Mesh(STORM_GEO,stormMat(1,{...sh,seed:s+3,dens:.95,spin:.55,high:0x3e444c})),kind:'wall'},
     {m:new THREE.Mesh(STORM_GEO,stormMat(3,{...sh,seed:s+5,dens:.95,spin:.12,high:0x343a41,wob:.4})),kind:'base'},
-    {m:new THREE.Mesh(RAIN_GEO,stormMat(2,{...sh,seed:s+9,dens:t.rope?.35:.8,high:0x7a838c,wob:.2})),kind:'rain'},
-    {m:new THREE.Mesh(RAIN_GEO,stormMat(2,{...sh,seed:s+9,dens:t.rope?.35:.8,high:0x7a838c,wob:.2})),kind:'rain',back:true},
+    {m:new THREE.Mesh(RAIN_GEO,stormMat(2,{...sh,seed:s+9,dens:t.rope?.35:t.style==='rain'?1.7:.8,high:0x7a838c,wob:.2})),kind:'rain'},
+    {m:new THREE.Mesh(RAIN_GEO,stormMat(2,{...sh,seed:s+9,dens:t.rope?.35:t.style==='rain'?1.7:.8,high:0x7a838c,wob:.2})),kind:'rain',back:true},
   ];
   // the 3D (raymarched) funnel for Fancy: same colours as the core, last in the list so morphFrom's layer indexes still match
   const c0=t.layers[0].m.material.uniforms;
@@ -1361,10 +1366,13 @@ function makeTornado(ef,x,z,seed){
   const rr=Math.random()*6.28;
   t.layers.forEach((L,i)=>{L.m.frustumCulled=false;L.m.renderOrder=L.back?.5:L.vol?2:2+i;L.m.rotation.y=L.kind==='rain'?rr:0;if(L.kind==='rain')L.m.material.side=L.back?THREE.BackSide:THREE.FrontSide});
   t.pts.renderOrder=1;
-  t.group=new THREE.Group();t.group.add(t.pts,t.specks,...t.layers.map(L=>L.m));t.group.position.set(x,0,z);scene.add(t.group);
+  t.subs=[];if(t.style==='multi'){const c=c0.uColLow.value.getHex(),hc=c0.uColHigh.value.getHex();
+    for(let i=0;i<(mega?5:Math.random()<.5?3:4);i++){const m=new THREE.Mesh(STORM_GEO,stormMat(0,{seed:s+20+i*3,bs:s+i,base:.35,flare:.55,pow:1.4,dens:1.4,spin:3.4,low:c,high:hc,wob:.6}));
+      m.frustumCulled=false;m.renderOrder=2.5;t.subs.push({m,a:i*6.283/(mega?5:4)+rand(-.3,.3),sp:rand(1.1,1.7),rr:rand(.75,1.05),ph:Math.random()*6.28})}}
+  t.group=new THREE.Group();t.group.add(t.pts,t.specks,...t.layers.map(L=>L.m),...t.subs.map(v=>v.m));t.group.position.set(x,0,z);scene.add(t.group);
   tornados.push(t);return t;
 }
-function disposeTornado(t){scene.remove(t.group);t.geo.dispose();t.mat.dispose();t.sgeo.dispose();t.smat.dispose();for(const L of t.layers)L.m.material.dispose()}
+function disposeTornado(t){scene.remove(t.group);t.geo.dispose();t.mat.dispose();t.sgeo.dispose();t.smat.dispose();for(const L of t.layers)L.m.material.dispose();for(const v of t.subs)v.m.material.dispose()}
 function bendAt(t,h){const o=t.out||0,pw=Math.pow(h,t.bp),k=pw*t.r*t.bk*t.scale*(1+1.5*o),f=t.bf*(1+o);return [Math.sin(game.time*.55+t.seed+h*f)*k+t.lx*pw,Math.cos(game.time*.45+t.seed*1.3+h*f*.833)*k+t.lz*pw]} // keep in step with STORM_VERT
 function coreR(t){return t.r*t.scale*Math.max(t.grow,.001)}
 function updateTornadoVisual(t,dt){
@@ -1408,6 +1416,12 @@ function updateTornadoVisual(t,dt){
     else if(L.kind==='base'){u.uR.value=t.rw;u.uY0.value=H+6;u.uOpacity.value=Math.min(1,t.age/3)*die}
     else{u.uR.value=t.rw;u.uY0.value=0;u.uYH.value=H+8;u.uOpacity.value=Math.min(1,t.age/5)*die}
   }
+  if(t.style==='rain'&&!t.player){const hide=clamp((Math.hypot(camera.position.x-t.x,camera.position.z-t.z)-70)/110,0,1)*.8; // hidden in its rain until you're close
+    for(const L of t.layers)if(L.kind==='core')L.m.material.uniforms.uOpacity.value*=1-hide}
+  for(const v of t.subs){const u=v.m.material.uniforms;v.a+=dt*v.sp*(2.2-t.out);const rr=R0*(t.base*v.rr)*(1+.15*Math.sin(game.time*1.7+v.ph));
+    v.m.position.set(Math.cos(v.a)*rr,0,Math.sin(v.a)*rr);v.m.visible=t.grow>.9;
+    u.uTime.value=game.time;u.uGrow.value=1;u.uR.value=R0*.2*(1+.3*Math.sin(game.time*2.3+v.ph));u.uY0.value=0;u.uYH.value=H*.42;u.uK.value=0;u.uLag.value.set(0,0);
+    u.uFlash.value=game.flash*(game.night?1.2:1);u.uLit.value=NIGHT.lit;u.uOpacity.value=die*(t.dying?.5:1)*(.7+.3*Math.sin(game.time*.9+v.ph));u.uTint.value=t.tint;u.uTintCol.value.copy(t.tintCol||TINT0)}
   t.mat.color.setRGB(1-t.tint*.2,1-t.tint*.05,1).multiplyScalar(NIGHT.lit);
   if(t.dying)t.mat.opacity=.75*die;
   if(t.player)t.mat.opacity=.5;
@@ -1804,7 +1818,7 @@ function updateHUD(near,nd){
     const Rc=coreR(near),inside=nd<Rc*1.1;
     arrow.style.borderBottomColor=inside?'#ff5240':'#ffb41f';
     $('nearest').textContent=inside?'YOU\'RE INSIDE!':`EF${near.ef} TORNADO · ${Math.max(0,Math.round(nd-Rc))} m`;
-    if(nd<Rc*5){tp.classList.remove('hidden');$('tname').textContent=`EF${near.ef} TORNADO`;$('scanbar').style.width=near.scan+'%';$('powbar').style.width=(near.power/near.maxPower*100)+'%';
+    if(nd<Rc*5){tp.classList.remove('hidden');$('tname').textContent=`EF${near.ef} ${{stove:'STOVEPIPE',rain:'RAIN-WRAPPED',multi:'MULTI-VORTEX'}[near.style]||'TORNADO'}`;$('scanbar').style.width=near.scan+'%';$('powbar').style.width=(near.power/near.maxPower*100)+'%';
       let h;if(P.hintT>0)h=P.hint;else if(!inside)h='Drive INTO it!';else if(near.scan<100)h=(document.body.classList.contains('touch')?'Tap FIREWORKS!':'Press SPACE for fireworks!');else h=(document.body.classList.contains('touch')?'Hold ABSORB!':'Hold E to absorb it!');
       $('hint').textContent=h}
     else tp.classList.add('hidden');

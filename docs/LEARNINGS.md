@@ -43,3 +43,4 @@ Rules that describe how the game works belong in [CLAUDE.md](../CLAUDE.md); this
 - **The Rampage camera has its own `camera.lookAt(lookAt)`.** A test hook that overrides the camera must patch every occurrence, not only the chase camera's.
 - Menu buttons can be hidden or covered: click them with `element.click()` in `evaluate` rather than Playwright's click.
 - For screenshots of something specific, move the camera there and hide traffic: a big rig parked in front of the camera ruined the first night shots.
+- **Check a field name is free before adding it to a tornado:** `t.type` already holds the dust particle type list; writing a string there made every tornado invisible with no error. Grep `t.<name>` first.
