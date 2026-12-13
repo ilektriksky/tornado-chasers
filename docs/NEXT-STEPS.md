@@ -11,7 +11,7 @@ The owner picked all ten ideas offered on 2026-12-13 and said to carry on in the
 - [x] 3. Tornado types (multi-vortex, rain-wrapped, stovepipe)
 - [x] 4. Rival tornado (Be the Tornado)
 - [x] 5. Lake and waterspout (Be the Tornado; the lake is a fixed spot, no `R()`)
-- [ ] 6. Weather probes (Storm Chaser)
+- [x] 6. Weather probes (Storm Chaser)
 - [ ] 7. Scout drone (Storm Chaser)
 - [ ] 8. Dashcam view
 - [ ] 9. Real storm motion (SW to NE, cyclic tornadoes, gusts on the truck)

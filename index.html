@@ -61,6 +61,7 @@ html,body{height:100%;margin:0;overflow:hidden;background:var(--sky);color:var(-
 #tFire{right:calc(150px + env(safe-area-inset-right,0px));bottom:calc(28px + env(safe-area-inset-bottom,0px));border-color:#ff7aa0}
 #tAbsorb{right:calc(18px + env(safe-area-inset-right,0px));bottom:calc(120px + env(safe-area-inset-bottom,0px));border-color:var(--absorb)}
 .tb.ramp{width:96px;height:96px;font-size:15px}body:not(.rampage) .tb.ramp{display:none}
+.tb.chase{width:88px;height:88px;font-size:14px;right:calc(164px + env(safe-area-inset-right,0px));bottom:calc(164px + env(safe-area-inset-bottom,0px));border-color:#ff8a1f}body.rampage .tb.chase{display:none}
 #tThrow{right:calc(164px + env(safe-area-inset-right,0px));bottom:calc(164px + env(safe-area-inset-bottom,0px));border-color:#ffb41f}
 #tBaby{right:calc(286px + env(safe-area-inset-right,0px));bottom:calc(36px + env(safe-area-inset-bottom,0px));width:86px;height:86px;border-color:#b78cff}
 body.touch #keys{display:none}
@@ -157,13 +158,14 @@ body.touch #rbl .lbl{font-size:10px}
     <div id="strRow"><div class="lbl">STRENGTH</div><div class="bar"><i id="strbar" style="background:var(--good)"></i></div></div>
   </div>
   <div id="toast"></div>
-  <div id="keys">W A S D or arrows to drive · SPACE fireworks · hold E absorber · P pause</div>
+  <div id="keys">W A S D or arrows to drive · SPACE fireworks · hold E absorber · R probe · P pause</div>
 </div>
 
 <div id="touch" class="hidden">
   <div id="tStick"><div id="stickBase"><div id="stickKnob"></div></div></div>
   <div class="tb act" id="tFire" data-k="fire">FIRE<br>WORKS</div>
   <div class="tb act" id="tAbsorb" data-k="absorb">ABSORB</div>
+  <div class="tb chase" id="tProbe" data-k="probe">PROBE<br><span id="probeN">3</span></div>
   <div class="tb ramp" id="tThrow" data-k="throw">THROW</div>
   <div class="tb ramp" id="tBaby" data-k="baby">BABIES</div>
 </div>
@@ -1810,6 +1812,7 @@ const mini=$('mini'),mctx=mini.getContext('2d');let miniFrame=0;
 function drawMini(){
   const S=mini.width,sc=S/WORLD,m=v=>(v+HALF)*sc;
   mctx.drawImage(gc,0,0,S,S);mctx.fillStyle='rgba(10,14,20,.25)';mctx.fillRect(0,0,S,S);
+  mctx.fillStyle='#ff8a1f';for(const q of PROBES)if(!q.fly){mctx.beginPath();mctx.arc(m(q.x),m(q.z),4,0,6.283);mctx.fill()}
   for(const z of zones){mctx.strokeStyle='#47d6ff';mctx.lineWidth=3;mctx.beginPath();mctx.arc(m(z.x),m(z.z),Math.max(5,z.r*sc),0,6.283);mctx.stroke()}
   const pulse=.5+.5*Math.sin(game.time*6);
   for(const t of tornados){if(t.dying)continue;mctx.fillStyle=`rgba(255,82,64,${.35+.3*pulse})`;mctx.beginPath();mctx.arc(m(t.x),m(t.z),Math.max(8,coreR(t)*sc*2),0,6.283);mctx.fill();
@@ -1909,8 +1912,10 @@ function updatePlayer(dt){
       for(let i=0;i<7;i++){const a=Math.random()*6.283;spark(P.tx+rand(-.5,.5),hAt(P.tx,P.tz)+truck.sprayY,P.tz+rand(-.5,.5),Math.cos(a)*rand(1,5)+(near.x-P.tx)*.3,rand(16,30),Math.sin(a)*rand(1,5)+(near.z-P.tz)*.3,rand(1.2,1.8),.45,.7,1,2)}
       if(near.power<=0)killTornado(near)}
   }
+  updateProbes(dt,near,nd);
   // refill zones
   let inZone=false;for(const z of zones)if(Math.hypot(P.x-z.x,P.z-z.z)<z.r)inZone=true;
+  if(inZone&&P.probes<3){P.probes=3;$('probeN').textContent=3}
   if(inZone){const before=P.hp+P.tank+P.fw;P.hp=Math.min(100,P.hp+40*dt);P.tank=Math.min(v.tank,P.tank+45*dt);P.fw=Math.min(v.fw,P.fw+4*dt);
     if(P.hp+P.tank+P.fw>before+.01){P.refillMsg-=dt;if(P.refillMsg<=0){SFX.refill();P.refillMsg=.5}}}
   if(wind<.05){P.hp=Math.min(100,P.hp+(game.diff==='rookie'?5:2)*dt);P.tank=Math.min(v.tank,P.tank+(game.diff==='rookie'?3:1)*dt)}
@@ -1983,7 +1988,7 @@ function setModeUI(){
   const r=game.mode==='rampage';document.body.classList.toggle('rampage',r);
   $('lWave').textContent=r?'SIZE':'WAVE';$('lKills').textContent=r?'SMASHED':'STOPPED';$('lDmg').textContent=r?'TOWN LEFT':'TOWN DAMAGE';
   $('tFire').innerHTML=r?'BOOST':'FIRE<br>WORKS';$('tAbsorb').textContent=r?'ROAR':'ABSORB';
-  $('keys').textContent=r?'W A S D move · hold SPACE boost · E roar · Q babies · F throw · P pause':'W A S D or arrows to drive · SPACE fireworks · hold E absorber · P pause';
+  $('keys').textContent=r?'W A S D move · hold SPACE boost · E roar · Q babies · F throw · P pause':'W A S D or arrows to drive · SPACE fireworks · hold E absorber · R probe · P pause';
 }
 function startRampage(){
   setModeUI();initAudio();clearDynamic();buildWorld(1337);
@@ -2328,6 +2333,24 @@ function commonUpdate(dt,live){
     if(b.life<=0){scene.remove(b.line);b.line.geometry.dispose();b.line.material.dispose();bolts.splice(i,1)}}
   groundTimer-=dt;if(groundDirty&&groundTimer<=0){groundTex.needsUpdate=true;groundDirty=false;groundTimer=.3;if(flatDirty){flatTex.needsUpdate=true;flatDirty=false}}
 }
+// ---- weather probes (R / PROBE): drop one in a tornado's path; if the tornado runs over it, it flies up inside, sends back data
+// (+150 points) and gives you a head start on the scan (+25). You carry 3; blue rings refill them.
+const PROBES=[],PROBE_LEG=new THREE.CylinderGeometry(.05,.05,1.3,5),PROBE_BODY=new THREE.CylinderGeometry(.32,.38,.7,8),PROBE_LAMP=new THREE.SphereGeometry(.13,8,6),
+  PROBE_LIT=new THREE.MeshBasicMaterial({color:0xff3a20});
+function dropProbe(){
+  if(P.probes<=0){toast('No probes left!\nGet more at a blue ring.',1.6,1);return}
+  P.probes--;$('probeN').textContent=P.probes;const x=P.x-Math.cos(P.h)*4,z=P.z+Math.sin(P.h)*4,m=new THREE.Group(); // beside the truck, clear of the trailer
+  for(let i=0;i<3;i++){const l=new THREE.Mesh(PROBE_LEG,M(0x3a3e44)),a=i*2.094;l.position.set(Math.cos(a)*.35,.55,Math.sin(a)*.35);l.rotation.set(Math.sin(a)*.35,0,-Math.cos(a)*.35);m.add(l)}
+  const b=new THREE.Mesh(PROBE_BODY,M(0xff8a1f));b.position.y=1.25;b.castShadow=true;const lamp=new THREE.Mesh(PROBE_LAMP,PROBE_LIT);lamp.position.y=1.68;m.add(b,lamp);
+  m.position.set(x,hAt(x,z),z);scene.add(m);PROBES.push({m,lamp,x,z,fly:0});SFX.refill();
+  toast(`PROBE DOWN!\n${P.probes} left. Get it in the tornado's path!`,1.8,1)}
+function updateProbes(dt){
+  if(P.probeQ||T.probe){P.probeQ=false;if(!(P.probeCd>0)){P.probeCd=.8;dropProbe()}}P.probeCd-=dt;
+  for(let i=PROBES.length-1;i>=0;i--){const q=PROBES[i];q.lamp.visible=(game.time*2.5+i)%1<.5;
+    if(!q.fly){for(const t of tornados){if(t.dying||t.grow<.9)continue;if(Math.hypot(t.x-q.x,t.z-q.z)<coreR(t)*1.2){q.fly=1e-3;q.t=t;
+        t.scan=Math.min(100,t.scan+25);game.score+=150;toast('PROBE HIT! +150\nData from inside the tornado!',2.2,2);SFX.win();break}}continue}
+    q.fly+=dt;const t=q.t,a=q.fly*3,r=coreR(t)*.5;q.m.position.set(t.x+Math.cos(a)*r,hAt(t.x,t.z)+q.fly*10,t.z+Math.sin(a)*r);q.m.rotation.x+=dt*5;q.m.rotation.z+=dt*3;
+    if(q.fly>3.5){scene.remove(q.m);PROBES.splice(i,1)}}}
 function playUpdate(dt){
   if(game.mode==='rampage')return rampUpdate(dt);
   const [near,nd]=updatePlayer(dt);
@@ -2354,6 +2377,7 @@ function clearDynamic(){
   debris=[];for(const r of rockets)scene.remove(r.m);rockets=[];spL.fill(0);spPos.fill(-999);
   for(const b of bolts)scene.remove(b.line);bolts=[];
   for(const f of FISH)scene.remove(f.m);FISH.length=0;
+  for(const q of PROBES)scene.remove(q.m);PROBES.length=0;
   ME=null;cars=[];chasers=[];tips.length=0;clearClear();dropCell();
 }
 function setupMenuScene(){clearDynamic();buildWorld(1337);P.x=40;P.z=-30;const t=spawnTornado(3,true);t.x=60;t.z=-40;t.age=10}
@@ -2362,7 +2386,7 @@ function startGame(){
   setModeUI();
   initAudio();clearDynamic();buildWorld(1337);
   if(truck){scene.remove(truck.root,truck.tr)}applyUpgrades(game.veh);truck=buildVehicle(game.veh);dressTruck(truck,game.veh);addCarLights(truck.root);scene.add(truck.root,truck.tr);
-  const v=VEH[game.veh];Object.assign(P,{hp:100,fw:v.fw,tank:v.tank,fwCd:0,wreck:null,hintT:0});placeTruckAtHQ();R_ST.carT=0;for(let i=0;i<4;i++)spawnCar(true,true);
+  const v=VEH[game.veh];Object.assign(P,{hp:100,fw:v.fw,tank:v.tank,fwCd:0,wreck:null,hintT:0,probes:3,probeQ:false});$('probeN').textContent=3;placeTruckAtHQ();R_ST.carT=0;for(let i=0;i<4;i++)spawnCar(true,true);
   camPos.set(P.x-30,10,P.z);lookAt.set(P.x,2,P.z);
   Object.assign(game,{wave:0,score:0,kills:0,dmg:0,queue:[],between:0,storm:0,state:'play'});
   buildFwIcons();
@@ -2391,7 +2415,7 @@ function toMenu(){
 }
 
 // ================= INPUT / MENU UI =================
-addEventListener('keydown',e=>{keys[e.code]=true;if(e.code==='Space'&&!e.repeat)P.fireQ=true;if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault();if(e.code==='KeyP'||e.code==='Escape')togglePause();if(AU.ctx&&AU.ctx.state==='suspended'&&game.state==='play')AU.ctx.resume()});
+addEventListener('keydown',e=>{keys[e.code]=true;if(e.code==='Space'&&!e.repeat)P.fireQ=true;if(e.code==='KeyR'&&!e.repeat)P.probeQ=true;if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault();if(e.code==='KeyP'||e.code==='Escape')togglePause();if(AU.ctx&&AU.ctx.state==='suspended'&&game.state==='play')AU.ctx.resume()});
 addEventListener('keyup',e=>{keys[e.code]=false});
 addEventListener('blur',()=>{for(const c in keys)keys[c]=false;if(game.state==='play')togglePause()});
 const isTouch=matchMedia('(pointer:coarse)').matches||('ontouchstart' in window);
