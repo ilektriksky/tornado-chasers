@@ -24,6 +24,8 @@ Rules that describe how the game works belong in [CLAUDE.md](../CLAUDE.md); this
 - **Masks made from glTF atlases need `flipY=false`** to line up with the model's UVs.
 - **Storm layers don't write depth**, so `renderOrder` decides what covers what. The rain curtain is split into a far and near wall so rain behind a tornado never paints over it.
 
+- **A `rep()` anchor can match twice on one line** (the menu handlers repeat `querySelectorAll('[data-s]')` inside themselves). Use a longer anchor; the patch helper asserts the count, so nothing is half-applied.
+
 ## World and gameplay
 
 - **`buildWorld` uses a seeded `R()`.** One extra `R()` call anywhere before the end moves every tree, hay bale and cow. New things use fixed spots, or go after the last `R()` call; runtime effects use `Math.random`.
@@ -33,6 +35,7 @@ Rules that describe how the game works belong in [CLAUDE.md](../CLAUDE.md); this
 
 ## Testing in headless Chromium
 
+- **Headless can be extremely slow:** in one run only ~1.6 game seconds passed in 6 real ones, so a fresh tornado hadn't touched down (`grow` < 0.9 means it captures nothing). Set `t.age=10;t.grow=1` and jump timers (`c.scan`, `CLEAR.fx[i].t`) instead of waiting. A test that teleports a tornado must also set `t.pSpeed`, or the per-distance work (scars, flattened crops) never runs.
 - **Game time runs slowly headless** (low frame rate, capped `dt`). Timed effects look broken when they're just slow: wait longer, or jump their timers forward in the test.
 - **Reloading the page fires `pagehide`**, which saves the garage over anything a test put in localStorage. Set state through `__game` instead of localStorage plus reload.
 - **The Rampage camera has its own `camera.lookAt(lookAt)`.** A test hook that overrides the camera must patch every occurrence, not only the chase camera's.

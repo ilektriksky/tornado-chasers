@@ -5,19 +5,12 @@ When the owner picks, tables or turns down an idea, move it here and add the dat
 
 ## Picked (to build next)
 
-Picked by the owner on 2026-12-12, for Be the Tornado:
-
-- **Super tornadoes:** What you swallow changes you for a while: gas station → fire tornado (flames up the funnel, smoke); power station → electric tornado (blue lightning zaps and pulls things in); hay → golden hay tornado.
-- **Baby tornadoes:** From EF3 a button spins off a satellite tornado that circles you for 15 s and grabs things; bigger tornadoes get 2–3.
-- **Throw stuff:** A button flings the last thing you swallowed (cow, tractor, rig) forward; hits knock over chasers or smash buildings for bonus points.
-- **Rampage step 2, a fight-back mode:** a choice in Be the Tornado where storm chasers fight back: they scan and absorb your tornado so you shrink, and you have to outrun or outgrow them.
+Nothing picked right now.
 
 ## Candidates (offered, not picked yet)
 
 | Idea | What it is | Kind | Offered |
 |---|---|---|---|
-| Your own supercell (Rampage) | A huge storm cloud travels with you: a slowly turning wall cloud above, rain and hail wrapping round one side, a clear bright slot behind, lightning striking near you more often as you grow. | Graphics | 2026-12-12 |
-| Scour marks and flattened crops (Rampage) | Your path leaves real tornado marks: looping swirl scars in the fields, crops and grass laid flat in a spiral, bare dirt where it was strongest, debris strewn along roads. Wider and darker as you grow. | Graphics | 2026-12-12 |
 | Wind pulling toward the tornado | Crops and grass bend toward a nearby tornado in rippling waves, trees lean and shake, dust and leaves skid across roads, dust streamers run into the base. *Recommended next (graphics).* | Graphics | 2026-12-12 |
 | Jumps and stunts | Dirt ramps around the county; air time, clean landings and jumping near a tornado score bonus points for the garage. *Recommended next (fun).* | Fun | 2026-12-12 |
 | Sunset storms | A SUNSET choice beside Day/Night: low sun behind the storm, orange and pink glow under the clouds, the tornado black against it with golden rims, long shadows. | Graphics | 2026-12-12 |
@@ -48,6 +41,7 @@ Picked by the owner on 2026-12-12, for Be the Tornado:
 
 | Date | What |
 |---|---|
+| 2026-12-12 | Be the Tornado sprint: super tornadoes (fire, electric, hay), baby tornadoes, throw stuff, fight-back mode (Rampage step 2), your own supercell, scour marks and flattened crops (all tornadoes) |
 | 2026-12-12 | Sunbeams and a rainbow after a win; garage (paint, light bar, monster tyres, firework rack, armor); sky lighting on textured models |
 | 2026-12-12 | Debris swarm round every tornado; wreckage that stays (snapped trunks, leaning poles, building slabs and board piles) |
 | 2026-12-12 | Lit windows at night, power cuts, blackout when the power station falls |
