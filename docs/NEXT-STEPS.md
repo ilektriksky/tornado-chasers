@@ -2,10 +2,24 @@
 
 What to do next, in order. Keep it short: when a step is done, delete it here and add it to **Shipped** in [BACKLOG.md](BACKLOG.md).
 
-## Now
+## Now: the ten-feature sprint (picked 2026-12-13)
 
-1. **Kids play-test the Be the Tornado sprint** (shipped 2026-12-12): is FIGHT BACK too hard or too easy? Tune `fightDrain` (3.2/s per chaser, 3 s scan) and the refill per bite (+2.5 × mass) from what they say. Then the owner picks the next features from the Candidates in [BACKLOG.md](BACKLOG.md).
-2. **Check on the iPhone 17 Pro Max** (the owner's test phone): night mode, lit windows, the debris swarm, wreckage piles, the garage, the sky lighting and the whole Be the Tornado sprint (powers, babies, supercell hail and beams, ground marks) have only been tested in headless Chromium. Watch the frame rate in big storms and late in a Rampage game, when many wrecks and stumps have piled up.
+The owner picked all ten ideas offered on 2026-12-13 and said to carry on in the next session if this one runs out. Build in this order, one commit (pushed) per feature, and tick each off here as it ships. Graphics and realism lead; speed work is there to make room for them (see [LEARNINGS.md](LEARNINGS.md)).
+
+- [ ] 1. Freeze still things, cheaper shadows (support work, nothing should look different)
+- [ ] 2. Better lightning
+- [ ] 3. Tornado types (multi-vortex, rain-wrapped, stovepipe)
+- [ ] 4. Rival tornado (Be the Tornado)
+- [ ] 5. Lake and waterspout (Be the Tornado; the lake is a fixed spot, no `R()`)
+- [ ] 6. Weather probes (Storm Chaser)
+- [ ] 7. Scout drone (Storm Chaser)
+- [ ] 8. Dashcam view
+- [ ] 9. Real storm motion (SW to NE, cyclic tornadoes, gusts on the truck)
+- [ ] 10. Smart AUTO graphics + speed meter
+
+Details of each are under **Picked** in [BACKLOG.md](BACKLOG.md).
+
+Still waiting from the last sprint: the kids' play-test of Be the Tornado (is FIGHT BACK too hard or too easy? tune `fightDrain`), and a check on the iPhone 17 Pro Max of everything since night mode.
 
 ## Known rough edges (small fixes, do when nearby)
 

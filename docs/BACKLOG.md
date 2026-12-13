@@ -5,22 +5,23 @@ When the owner picks, tables or turns down an idea, move it here and add the dat
 
 ## Picked (to build next)
 
-Nothing picked right now.
+Picked by the owner on 2026-12-13 (all ten). Build order and progress are in [NEXT-STEPS.md](NEXT-STEPS.md).
+
+- **Freeze still things, cheaper shadows:** Mark buildings, trees and poles as not moving so the CPU stops updating them every frame; only things near the camera cast shadows; a smaller shadow map on phones.
+- **Smart AUTO graphics + speed meter:** A hidden frame-rate readout (tap the score box) and an AUTO setting that switches individual effects down in order (grass amount, 3D funnel steps, bloom, rain) before dropping resolution.
+- **Better lightning:** Branching bolts with a glow, crawlers racing along the cloud base, the strike point lighting the ground, cloud-to-ground forks hitting poles and trees.
+- **Dashcam view:** A camera button for a view from inside the truck: hood, dashboard, wipers sweeping rain off the windshield, debris bouncing off the glass.
+- **Rival tornado (Rampage):** Another AI tornado roams the county. Bigger than it: crash in and swallow it to grow huge. Smaller: it steals things from your funnel, so run.
+- **Lake and waterspout (Rampage):** A lake out in the county (fixed spot); cross it and you become a white waterspout that sucks up water and fish, then rains fish on the town.
+- **Weather probes:** Drop probes in a tornado's path (like real storm chasers' "turtles"); bonus points if the tornado passes right over one.
+- **Scout drone:** Launch a drone that flies into the tornado and scans it from a distance, on a cooldown, so younger players can scan without driving right in.
+- **Tornado types:** Multi-vortex tornadoes with little whirls dancing around the base, rain-wrapped ones hidden in rain until close, and narrow stovepipes.
+- **Real storm motion:** Storms travel south-west to north-east like real ones; when a tornado ropes out the same storm can drop a new one nearby (cyclic supercell); gusty winds behind it push the truck.
 
 ## Candidates (offered, not picked yet)
 
 | Idea | What it is | Kind | Offered |
 |---|---|---|---|
-| Freeze still things, cheaper shadows | Mark buildings, trees and poles as not moving so the CPU stops updating them every frame; only things near the camera cast shadows; a smaller shadow map on phones. | Performance | 2026-12-13 |
-| Smart AUTO graphics + speed meter | A hidden frame-rate readout (tap the score box) and an AUTO setting that switches individual effects down in order (grass amount, 3D funnel steps, bloom, rain) before dropping resolution. | Performance | 2026-12-13 |
-| Better lightning | Branching bolts with a glow, crawlers racing along the cloud base, the strike point lighting the ground, cloud-to-ground forks hitting poles and trees. | Graphics | 2026-12-13 |
-| Dashcam view | A camera button for a view from inside the truck: hood, dashboard, wipers sweeping rain off the windshield, debris bouncing off the glass. | Graphics | 2026-12-13 |
-| Rival tornado (Rampage) | Another AI tornado roams the county. Bigger than it: crash in and swallow it to grow huge. Smaller: it steals things from your funnel, so run. | Be the Tornado | 2026-12-13 |
-| Lake and waterspout (Rampage) | A lake out in the county (fixed spot); cross it and you become a white waterspout that sucks up water and fish, then rains fish on the town. | Be the Tornado | 2026-12-13 |
-| Weather probes | Drop probes in a tornado's path (like real storm chasers' "turtles"); bonus points if the tornado passes right over one. | Storm Chaser | 2026-12-13 |
-| Scout drone | Launch a drone that flies into the tornado and scans it from a distance, on a cooldown, so younger players can scan without driving right in. | Storm Chaser | 2026-12-13 |
-| Tornado types | Multi-vortex tornadoes with little whirls dancing around the base, rain-wrapped ones hidden in rain until close, and narrow stovepipes. | Realism | 2026-12-13 |
-| Real storm motion | Storms travel south-west to north-east like real ones; when a tornado ropes out the same storm can drop a new one nearby (cyclic supercell); gusty winds behind it push the truck. | Realism | 2026-12-13 |
 | Wind pulling toward the tornado | Crops and grass bend toward a nearby tornado in rippling waves, trees lean and shake, dust and leaves skid across roads, dust streamers run into the base. *Recommended next (graphics).* | Graphics | 2026-12-12 |
 | Jumps and stunts | Dirt ramps around the county; air time, clean landings and jumping near a tornado score bonus points for the garage. *Recommended next (fun).* | Fun | 2026-12-12 |
 | Sunset storms | A SUNSET choice beside Day/Night: low sun behind the storm, orange and pink glow under the clouds, the tornado black against it with golden rims, long shadows. | Graphics | 2026-12-12 |
