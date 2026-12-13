@@ -21,11 +21,13 @@ html,body{height:100%;margin:0;overflow:hidden;background:var(--sky);color:var(-
 .bar{height:12px;border-radius:7px;background:rgba(255,255,255,.12);overflow:hidden;margin:3px 0 7px}
 .bar i{display:block;height:100%;width:50%;border-radius:7px;transition:width .15s}
 #hud{position:fixed;inset:0;pointer-events:none}
+#camBtn{top:calc(214px + env(safe-area-inset-top,0px))}body.rampage #camBtn{display:none}
+#dash{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;display:none}
 #tl{position:absolute;top:calc(10px + env(safe-area-inset-top,0px));left:max(10px,env(safe-area-inset-left,0px));width:150px}
 #tl .row{display:flex;justify-content:space-between;align-items:baseline;font-size:13px}
 #tl b{font-family:var(--display);font-size:18px;font-weight:400;font-variant-numeric:tabular-nums}
 #mini{position:absolute;top:calc(10px + env(safe-area-inset-top,0px));right:max(10px,env(safe-area-inset-right,0px));width:160px;height:160px;border-radius:14px;border:2px solid rgba(255,255,255,.18)}
-#pauseBtn{position:absolute;top:calc(176px + env(safe-area-inset-top,0px));right:max(10px,env(safe-area-inset-right,0px));pointer-events:auto;font:900 13px var(--body);color:var(--ink);background:var(--panel);border:2px solid rgba(255,255,255,.18);border-radius:10px;padding:6px 12px;cursor:pointer}
+#pauseBtn,#camBtn{position:absolute;top:calc(176px + env(safe-area-inset-top,0px));right:max(10px,env(safe-area-inset-right,0px));pointer-events:auto;font:900 13px var(--body);color:var(--ink);background:var(--panel);border:2px solid rgba(255,255,255,.18);border-radius:10px;padding:6px 12px;cursor:pointer}
 #center{position:absolute;top:calc(10px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:8px;width:min(340px,46vw)}
 #compass{display:flex;flex-direction:column;align-items:center}
 #arrow{width:0;height:0;border-left:20px solid transparent;border-right:20px solid transparent;border-bottom:44px solid var(--siren);filter:drop-shadow(0 2px 4px rgba(0,0,0,.6));transition:border-color .3s}
@@ -111,7 +113,7 @@ h2{font-family:var(--display);font-weight:400;font-size:17px;margin:18px 0 8px;l
 .stars{font-size:40px;color:var(--siren);letter-spacing:6px}
 @media (max-width:700px){
   .vehicles{grid-template-columns:1fr}.how{grid-template-columns:1fr 1fr}
-  #mini{width:110px;height:110px}#pauseBtn{top:calc(126px + env(safe-area-inset-top,0px))}
+  #mini{width:110px;height:110px}#pauseBtn{top:calc(126px + env(safe-area-inset-top,0px))}#camBtn{top:calc(164px + env(safe-area-inset-top,0px))}
   #tl{width:118px}#tl b{font-size:15px}#center{width:min(260px,40vw)}#tname{font-size:14px}#hint{font-size:13px}
   #arrow{border-left-width:14px;border-right-width:14px;border-bottom-width:32px}#nearest{font-size:12px}
 }
@@ -127,6 +129,7 @@ body.touch #rbl .lbl{font-size:10px}
 
 <div id="game"></div>
 
+<canvas id="dash"></canvas>
 <div id="hud" class="hidden">
   <div id="tl" class="panel">
     <div class="row"><span class="lbl" id="lWave">WAVE</span><b id="wave">1</b></div>
@@ -146,6 +149,7 @@ body.touch #rbl .lbl{font-size:10px}
   </div>
   <canvas id="mini" width="320" height="320"></canvas>
   <button id="pauseBtn" type="button">❚❚ Pause</button>
+  <button id="camBtn" type="button">🎥 View</button>
   <div id="bl" class="panel">
     <div><div class="lbl">ARMOR</div><div class="bar"><i id="hpbar" style="background:var(--good)"></i></div></div>
     <div><div class="lbl">FIREWORKS <span id="fwcount"></span></div><div id="fwicons"></div></div>
@@ -159,7 +163,7 @@ body.touch #rbl .lbl{font-size:10px}
     <div id="strRow"><div class="lbl">STRENGTH</div><div class="bar"><i id="strbar" style="background:var(--good)"></i></div></div>
   </div>
   <div id="toast"></div>
-  <div id="keys">W A S D or arrows to drive · SPACE fireworks · hold E absorber · R probe · G drone · P pause</div>
+  <div id="keys">W A S D or arrows to drive · SPACE fireworks · hold E absorber · R probe · G drone · C view · P pause</div>
 </div>
 
 <div id="touch" class="hidden">
@@ -1945,6 +1949,7 @@ function updateFallen(dt){for(const p of props){if(p.fallen&&p.fallT!==undefined
 // ================= CAMERA =================
 const camPos=new THREE.Vector3(0,30,60),lookAt=new THREE.Vector3();
 function updateCamera(dt,near,nd){
+  if(game.view==='dash')return dashCam(dt,near,nd);
   const fx=Math.sin(P.h),fz=Math.cos(P.h);
   const close=near?clamp(1-nd/(coreR(near)*6),0,1):0;
   const back=19+close*8,up=9.5+close*6;
@@ -1958,6 +1963,72 @@ function updateCamera(dt,near,nd){
   camera.position.set(camPos.x+rand(-shake,shake),camPos.y+rand(-shake,shake),camPos.z+rand(-shake,shake));
   lookAt.lerp(new THREE.Vector3(P.x+fx*9,truck.root.position.y+2.5+close*10,P.z+fz*9),1-Math.exp(-6*dt));
   camera.lookAt(lookAt);
+}
+
+// ---- dashcam view (C / View): the camera rides on the front of the cab roof, so the real hood shows below; a 2D canvas draws the
+// cab around it: pillars, roof liner and mirror, a dashboard with a speedometer and a storm radar, wipers that sweep the raindrops
+// away when it rains, and debris that smacks the glass (and leaves chips) near a tornado.
+const dashC=$('dash'),dx2=dashC.getContext('2d'),DASH={drops:[],chips:[],hits:[],wip:0,wipOn:0};
+function toggleView(){game.view=game.view==='dash'?'chase':'dash';if(game.mode!=='rampage')toast(game.view==='dash'?'DASHCAM VIEW':'CHASE VIEW',1,1);DASH.drops.length=DASH.chips.length=0}
+function dashSpot(){const tr=truck;if(tr.dash)return tr.dash;tr.root.updateMatrixWorld(true);
+  const inv=tr.root.matrixWorld.clone().invert(),bb=new THREE.Box3().setFromObject(tr.body).applyMatrix4(inv),rc=new THREE.Raycaster(),dn=new THREE.Vector3(0,-1,0).transformDirection(tr.root.matrixWorld);
+  let roof=-1e9,pts=[];for(let z=bb.max.z;z>bb.min.z;z-=.1){rc.set(tr.root.localToWorld(new THREE.Vector3(0,bb.max.y+5,z)),dn);const h=rc.intersectObject(tr.body,true)[0];
+    const y=h?tr.root.worldToLocal(h.point.clone()).y:-1e9;pts.push([z,y]);roof=Math.max(roof,y)}
+  const front=pts.find(p=>p[1]>roof-.3)||[bb.max.z*.3,roof];
+  return tr.dash={eye:new THREE.Vector3(0,roof+.45,front[0]-.15),dir:new THREE.Vector3(0,roof-1.9,front[0]+20)}}
+function dashCam(dt,near,nd){const d=dashSpot(),r=truck.root;r.updateMatrixWorld(true);
+  const e=r.localToWorld(d.eye.clone()),l=r.localToWorld(d.dir.clone()),shake=(P.inCore?P.inCore.fx*.05:0)+(P.wind||0)*.04+boomShake*.5;
+  camera.position.set(e.x+rand(-shake,shake),e.y+rand(-shake,shake),e.z+rand(-shake,shake));camPos.copy(camera.position);lookAt.copy(l);camera.lookAt(l);
+  drawDash(dt,near,nd)}
+function showDash(on){const v=on?'block':'none';if(dashC.style.display!==v){dashC.style.display=v;const f=on?72:62;if(camera.fov!==f){camera.fov=f;camera.updateProjectionMatrix()}}}
+function drawDash(dt,near,nd){
+  const dpr=Math.min(devicePixelRatio,1.5),W=Math.round(innerWidth*dpr),H=Math.round(innerHeight*dpr);if(dashC.width!==W||dashC.height!==H){dashC.width=W;dashC.height=H}
+  const c=dx2,s=H/100,night=game.night,dashTop=H*.84;c.clearRect(0,0,W,H);
+  // raindrops on the glass
+  const rain=rainLevel;if(Math.random()<rain*dt*60)DASH.drops.push({x:Math.random()*W,y:Math.random()*dashTop,r:(.25+Math.random()*.6)*s,vy:Math.random()<.3?(2+Math.random()*6)*s:0});
+  if(DASH.drops.length>140)DASH.drops.shift();
+  // wipers: sweep while it rains, park when it stops
+  DASH.wipOn=rain>.15?1:0;if(DASH.wipOn||DASH.wip%1>.02)DASH.wip+=dt/1.3;
+  const ph=DASH.wip%1,ang=Math.PI*(.97-.62*Math.sin(ph*Math.PI)),piv=[[W*.27,dashTop+1.5*s],[W*.62,dashTop+1.5*s]],len=H*.62;
+  for(const [px,py] of piv)for(let i=DASH.drops.length-1;i>=0;i--){const q=DASH.drops[i],a=Math.atan2(py-q.y,q.x-px),dd=Math.hypot(q.x-px,q.y-py);
+    if(dd<len&&dd>len*.25&&Math.abs(a-ang)<.06)DASH.drops.splice(i,1)}
+  c.save();for(const q of DASH.drops){q.y+=q.vy*dt;c.fillStyle=night?'rgba(150,170,190,.18)':'rgba(210,225,240,.22)';c.beginPath();c.ellipse(q.x,q.y,q.r,q.r*1.2,0,0,6.283);c.fill();
+    c.fillStyle='rgba(255,255,255,.28)';c.beginPath();c.arc(q.x-q.r*.3,q.y-q.r*.4,q.r*.3,0,6.283);c.fill()}c.restore();
+  // debris hitting the glass near a tornado
+  const close=near?clamp(1-nd/(coreR(near)*2.5),0,1):0;
+  if(Math.random()<close*dt*5){DASH.hits.push({x:W*(.2+Math.random()*.6),y:H*(.15+Math.random()*.55),t:0,vx:(Math.random()<.5?-1:1)*W*(.8+Math.random()),r:(1.5+Math.random()*3)*s,col:['#4a3a28','#6b6b70','#2e3a22','#7a5a3a'][Math.floor(Math.random()*4)]});SFX.thud()}
+  for(let i=DASH.hits.length-1;i>=0;i--){const h=DASH.hits[i];h.t+=dt;const k=h.t/.35;if(k>1){DASH.hits.splice(i,1);continue}
+    if(h.t>.08&&!h.chip){h.chip=1;DASH.chips.push({x:h.x,y:h.y,r:h.r*1.4,t:0,a:Math.random()*6.283});if(DASH.chips.length>12)DASH.chips.shift()}
+    const x=h.x+(k>.25?h.vx*(k-.25)*.5:0),y=h.y+(k>.25?(k-.25)*(k-.25)*H*1.2:0),r=h.r*(k<.25?.3+k/.25*.9:1.2);
+    c.fillStyle=h.col;c.beginPath();for(let j=0;j<6;j++){const a=j*1.047+h.t*6,rr=r*(.7+.3*Math.sin(j*2.7));c.lineTo(x+Math.cos(a)*rr,y+Math.sin(a)*rr)}c.fill()}
+  for(let i=DASH.chips.length-1;i>=0;i--){const q=DASH.chips[i];q.t+=dt;if(q.t>6){DASH.chips.splice(i,1);continue}
+    c.strokeStyle=`rgba(235,240,245,${.55*(1-q.t/6)})`;c.lineWidth=Math.max(1,.15*s);c.beginPath();
+    for(let j=0;j<7;j++){const a=q.a+j*.9,l=q.r*(.6+.6*Math.sin(j*3.1+1));c.moveTo(q.x,q.y);c.lineTo(q.x+Math.cos(a)*l,q.y+Math.sin(a)*l)}c.stroke()}
+  // wiper arms
+  c.lineCap='round';for(const [px,py] of piv){const ex=px+Math.cos(ang)*len,ey=py-Math.sin(ang)*len,bx=px+Math.cos(ang)*len*.28,by=py-Math.sin(ang)*len*.28;
+    c.strokeStyle='#121416';c.lineWidth=.55*s;c.beginPath();c.moveTo(px,py);c.lineTo(ex,ey);c.stroke();c.lineWidth=1.1*s;c.beginPath();c.moveTo(bx,by);c.lineTo(ex,ey);c.stroke()}
+  // cab: pillars, roof liner and mirror
+  const cab=night?'#07080a':'#15181c';c.fillStyle=cab;
+  c.beginPath();c.moveTo(0,0);c.lineTo(W*.11,0);c.lineTo(W*.035,dashTop);c.lineTo(0,dashTop);c.fill();
+  c.beginPath();c.moveTo(W,0);c.lineTo(W*.89,0);c.lineTo(W*.965,dashTop);c.lineTo(W,dashTop);c.fill();
+  c.fillRect(0,0,W,5*s);c.fillRect(W*.5-1*s,4*s,2*s,4*s);
+  c.fillStyle='#22262b';c.beginPath();c.roundRect?c.roundRect(W*.5-11*s,7*s,22*s,6*s,1.5*s):c.rect(W*.5-11*s,7*s,22*s,6*s);c.fill();
+  c.fillStyle=night?'#10151c':'#5c6a78';c.fillRect(W*.5-10*s,8*s,20*s,4*s);
+  // dashboard
+  const gr=c.createLinearGradient(0,dashTop,0,H);gr.addColorStop(0,night?'#0c0d10':'#23272c');gr.addColorStop(1,'#0b0c0e');c.fillStyle=gr;
+  c.beginPath();c.moveTo(0,dashTop+2*s);c.quadraticCurveTo(W*.5,dashTop-3*s,W,dashTop+2*s);c.lineTo(W,H);c.lineTo(0,H);c.fill();
+  const glow=night?'#ffb050':'#e8eef4';
+  // speedometer
+  const gx=W*.2,gy=dashTop+8*s,gR=6*s,sp=Math.abs(P.speed)/VEH[game.veh].max;c.strokeStyle='rgba(255,255,255,.25)';c.lineWidth=.6*s;c.beginPath();c.arc(gx,gy,gR,Math.PI*.8,Math.PI*2.2);c.stroke();
+  c.strokeStyle=glow;for(let i=0;i<=8;i++){const a=Math.PI*(.8+1.4*i/8);c.beginPath();c.moveTo(gx+Math.cos(a)*gR*.78,gy+Math.sin(a)*gR*.78);c.lineTo(gx+Math.cos(a)*gR,gy+Math.sin(a)*gR);c.stroke()}
+  const na=Math.PI*(.8+1.4*clamp(sp,0,1));c.strokeStyle='#ff4a3a';c.lineWidth=.5*s;c.beginPath();c.moveTo(gx,gy);c.lineTo(gx+Math.cos(na)*gR*.9,gy+Math.sin(na)*gR*.9);c.stroke();
+  // storm radar: you in the middle, tornadoes as red blips
+  const rx=W*.8,ry=dashTop+8*s,rR=6.5*s;c.fillStyle='#04140a';c.beginPath();c.arc(rx,ry,rR,0,6.283);c.fill();c.strokeStyle='rgba(80,255,140,.45)';c.lineWidth=.3*s;
+  for(const k of [.5,1]){c.beginPath();c.arc(rx,ry,rR*k,0,6.283);c.stroke()}
+  const sw=game.time*2.2;c.beginPath();c.moveTo(rx,ry);c.lineTo(rx+Math.cos(sw)*rR,ry+Math.sin(sw)*rR);c.stroke();
+  for(const t of tornados){if(t.dying)continue;const dx=t.x-P.x,dz=t.z-P.z,dist=Math.hypot(dx,dz);if(dist>300)continue;
+    const a=Math.atan2(dx,dz)-P.h,rr=dist/300*rR;c.fillStyle='#ff4a3a';c.beginPath();c.arc(rx+Math.sin(a)*rr,ry-Math.cos(a)*rr,.9*s,0,6.283);c.fill()}
+  c.fillStyle='#7dff9a';c.beginPath();c.arc(rx,ry,.5*s,0,6.283);c.fill();
 }
 
 // ================= WAVES =================
@@ -1990,10 +2061,10 @@ function setModeUI(){
   const r=game.mode==='rampage';document.body.classList.toggle('rampage',r);
   $('lWave').textContent=r?'SIZE':'WAVE';$('lKills').textContent=r?'SMASHED':'STOPPED';$('lDmg').textContent=r?'TOWN LEFT':'TOWN DAMAGE';
   $('tFire').innerHTML=r?'BOOST':'FIRE<br>WORKS';$('tAbsorb').textContent=r?'ROAR':'ABSORB';
-  $('keys').textContent=r?'W A S D move · hold SPACE boost · E roar · Q babies · F throw · P pause':'W A S D or arrows to drive · SPACE fireworks · hold E absorber · R probe · G drone · P pause';
+  $('keys').textContent=r?'W A S D move · hold SPACE boost · E roar · Q babies · F throw · P pause':'W A S D or arrows to drive · SPACE fireworks · hold E absorber · R probe · G drone · C view · P pause';
 }
 function startRampage(){
-  setModeUI();initAudio();clearDynamic();buildWorld(1337);
+  showDash(false);setModeUI();initAudio();clearDynamic();buildWorld(1337);
   if(truck){scene.remove(truck.root,truck.tr);truck=null}
   for(const p of props)if(p.kind==='hq')p.tough=5;
   dropCell();Object.assign(R_ST,{fish:0,fishT:0,toldFish:false,rivalT:60,rivalWarn:0,pow:null,hay:0,babyCd:0,throwCd:0,str:100,toldFight:false,zoom:0,level:game.rSize==='grow'?0:Math.max(0,RAMP.ladder.indexOf(+game.rSize)),mass:0,boost:100,roarCd:0,guide:null,guideT:0,strongT:0,won:false,carT:0,chaserT:12,toldChasers:false});
@@ -2382,7 +2453,7 @@ function updateDrone(dt){const D0=DRONE,m=D0.m;
 function playUpdate(dt){
   if(game.mode==='rampage')return rampUpdate(dt);
   const [near,nd]=updatePlayer(dt);
-  commonUpdate(dt,true);updateTraffic(dt);updateWaves(dt);updateCamera(dt,near,nd);
+  commonUpdate(dt,true);updateTraffic(dt);updateWaves(dt);updateCamera(dt,near,nd);showDash(game.view==='dash');
   sun.position.set(P.x+60,100,P.z+40);sun.target.position.set(P.x,0,P.z);
   toastT-=dt;if(toastT<=0)$('toast').classList.remove('show');
   if((hudFrame++&1)===0)updateHUD(near,nd);
@@ -2436,14 +2507,14 @@ function togglePause(){
   if(game.state==='play'){game.state='paused';$('paused').classList.remove('hidden');if(AU.ctx)AU.ctx.suspend()}
   else if(game.state==='paused'){game.state='play';$('paused').classList.add('hidden');last=performance.now();if(AU.ctx)AU.ctx.resume()}
 }
-function toMenu(){
+function toMenu(){showDash(false);
   game.state='menu';document.body.classList.remove('rampage');['over','paused','hud','touch'].forEach(id=>$(id).classList.add('hidden'));$('menu').classList.remove('hidden');
   if(AU.ctx){AU.ctx.resume();AU.windG.gain.value=0;AU.engG.gain.value=0}
   if(truck){scene.remove(truck.root,truck.tr);truck=null}setupMenuScene();saveGarage();renderGarage();
 }
 
 // ================= INPUT / MENU UI =================
-addEventListener('keydown',e=>{keys[e.code]=true;if(e.code==='Space'&&!e.repeat)P.fireQ=true;if(e.code==='KeyR'&&!e.repeat)P.probeQ=true;if(e.code==='KeyG'&&!e.repeat)P.droneQ=true;if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault();if(e.code==='KeyP'||e.code==='Escape')togglePause();if(AU.ctx&&AU.ctx.state==='suspended'&&game.state==='play')AU.ctx.resume()});
+addEventListener('keydown',e=>{keys[e.code]=true;if(e.code==='Space'&&!e.repeat)P.fireQ=true;if(e.code==='KeyR'&&!e.repeat)P.probeQ=true;if(e.code==='KeyG'&&!e.repeat)P.droneQ=true;if(e.code==='KeyC'&&!e.repeat)toggleView();if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault();if(e.code==='KeyP'||e.code==='Escape')togglePause();if(AU.ctx&&AU.ctx.state==='suspended'&&game.state==='play')AU.ctx.resume()});
 addEventListener('keyup',e=>{keys[e.code]=false});
 addEventListener('blur',()=>{for(const c in keys)keys[c]=false;if(game.state==='play')togglePause()});
 const isTouch=matchMedia('(pointer:coarse)').matches||('ontouchstart' in window);
@@ -2474,7 +2545,7 @@ document.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{game.diff=b.data
 document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{game.mode=b.dataset.m;document.querySelectorAll('[data-m]').forEach(x=>x.classList.toggle('sel',x===b));
   $('menu').classList.toggle('rampage',game.mode==='rampage');$('startBtn').textContent=game.mode==='rampage'?'START RAMPAGE':'START CHASING'});
 document.querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>applyQuality(b.dataset.q));applyQuality(quality);
-renderGarage();$('startBtn').onclick=startGame;$('againBtn').onclick=startGame;$('menuBtn').onclick=toMenu;$('quitBtn').onclick=toMenu;$('resumeBtn').onclick=togglePause;$('keepBtn').onclick=()=>{$('over').classList.add('hidden');game.state='play';last=performance.now();if(AU.ctx)AU.ctx.resume()};$('pauseBtn').onclick=togglePause;
+renderGarage();$('camBtn').onclick=toggleView;$('startBtn').onclick=startGame;$('againBtn').onclick=startGame;$('menuBtn').onclick=toMenu;$('quitBtn').onclick=toMenu;$('resumeBtn').onclick=togglePause;$('keepBtn').onclick=()=>{$('over').classList.add('hidden');game.state='play';last=performance.now();if(AU.ctx)AU.ctx.resume()};$('pauseBtn').onclick=togglePause;
 
 setupMenuScene();
 requestAnimationFrame(frame);
