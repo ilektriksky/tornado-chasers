@@ -5,6 +5,7 @@ Rules that describe how the game works belong in [CLAUDE.md](../CLAUDE.md); this
 
 ## Working with the owner and the kids
 
+- **Priority is balance, not raw speed** (owner, 2026-12-13): the kids want good graphics and realism; the game just has to perform well enough. Speed work is worth it when it buys room for better looks (no visible loss), not as a goal on its own. Don't recommend performance over graphics/realism by default.
 - The owner tests on an **iPhone 17 Pro Max**. Fancy mode was slow there at EF3 and up, worse as debris piled up (2026-12-12). Anything that adds draw calls, shadows or per-frame CPU work needs a phone thought.
 - Bridger (6) asks for things in his own words ("make it look better!", "be the tornado", rope tornadoes, big rigs). Requests from the kids are noted in CLAUDE.md next to the feature so they aren't undone.
 - The owner likes **a list of 5 ideas with at least 2 graphics ones**, then picks by number. Give a recommendation, keep each idea to a few plain sentences.
