@@ -44,3 +44,4 @@ Rules that describe how the game works belong in [CLAUDE.md](../CLAUDE.md); this
 - Menu buttons can be hidden or covered: click them with `element.click()` in `evaluate` rather than Playwright's click.
 - For screenshots of something specific, move the camera there and hide traffic: a big rig parked in front of the camera ruined the first night shots.
 - **Check a field name is free before adding it to a tornado:** `t.type` already holds the dust particle type list; writing a string there made every tornado invisible with no error. Grep `t.<name>` first.
+- **Don't append a `//` comment to a long one-line statement mid-line:** the comment swallows the rest of the line. A tornado spawn lost its `x=...;z=...` that way and every tornado touched down at (0,0); the syntax check passed. Put the comment at the very end of the line or on its own line.

@@ -1451,9 +1451,10 @@ function updateTornadoVisual(t,dt){
   if(t.dying)t.mat.opacity=.75*die;
   if(t.player)t.mat.opacity=.5;
 }
+const STORM_DIR=Math.PI/4; // storms move from south-west to north-east
 function spawnTornado(ef,menu=false){
   let x=0,z=0;
-  for(let i=0;i<60;i++){const a=Math.random()*6.283,d=menu?60:rand(130,230);x=P.x+Math.cos(a)*d;z=P.z+Math.sin(a)*d;
+  for(let i=0;i<60;i++){const a=menu||i>30?Math.random()*6.283:Math.PI*1.25+rand(-1.1,1.1),d=menu?60:rand(130,230);x=P.x+Math.cos(a)*d;z=P.z+Math.sin(a)*d; // touch down to the south-west, then travel north-east
     if(Math.abs(x)<HALF-60&&Math.abs(z)<HALF-60&&Math.hypot(x-HQ.x,z-HQ.z)>70)break}
   x=clamp(x,-HALF+60,HALF-60);z=clamp(z,-HALF+60,HALF-60);
   const t=makeTornado(ef,x,z);
@@ -1463,6 +1464,7 @@ function spawnTornado(ef,menu=false){
 function killTornado(t){
   if(t.dying)return;t.dying=true;t.dieT=0;game.kills++;const pts=t.ef*100;game.score+=pts;
   if(!game.night&&!t.player)sunBreak(t.x,t.z);
+  if(game.mode==='chase'&&game.cycQ&&!t.cycled&&!t.player&&Math.random()<.35)game.cycQ.push({t:7,ef:t.ef,x:t.x+rand(55,85),z:t.z-rand(55,85)}); // the storm cycles: a new tornado forms to the south-east
   toast(t.mega?`YOU STOPPED THE EF10!!!\nMEGA HERO! +${pts}`:`EF${t.ef} TORNADO STOPPED!\n+${pts}`,t.mega?4:3,3);SFX.win();
   for(let i=0;i<(t.mega?20:6);i++)setTimeout(()=>{if(game.state==='play')burst(t.x+rand(-25,25),rand(30,60),t.z+rand(-25,25),Math.random())},i*280);
 }
@@ -1482,6 +1484,7 @@ function updateTornados(dt,live){
     if(!t.target||!t.target.alive||t.targetT<0){const cands=props.filter(p=>p.alive&&p.value>=3&&p.tough<=t.ef&&Math.hypot(p.x-t.x,p.z-t.z)<350);t.target=cands.length?cands[Math.floor(Math.random()*cands.length)]:null;t.targetT=25}
     let turn=(Math.random()-.5)*1.2;
     if(t.target){const want=Math.atan2(t.target.z-t.z,t.target.x-t.x);let d=want-t.heading;d=Math.atan2(Math.sin(d),Math.cos(d));turn+=d*.35}
+    {let d=STORM_DIR-t.heading;d=Math.atan2(Math.sin(d),Math.cos(d));turn+=d*.2} // the parent storm carries it north-east
     if(Math.abs(t.x)>HALF-50||Math.abs(t.z)>HALF-50){const want=Math.atan2(-t.z,-t.x);let d=want-t.heading;d=Math.atan2(Math.sin(d),Math.cos(d));turn+=d*1.5}
     t.heading+=turn*dt;
     sp=t.speed*(live?D.tSpeed:.6)*(t.grow<1?.3:1);
@@ -1881,6 +1884,9 @@ function updatePlayer(dt){
       P.px+=(tx*f+ix*f*.35)*dt;P.pz+=(tz*f+iz*f*.35)*dt;wind=Math.max(wind,kk);
       if(d<Rc){inCore=t;wind=1;P.px+=(Math.random()-.5)*t.fx*40*dt/v.weight;P.pz+=(Math.random()-.5)*t.fx*40*dt/v.weight;P.hp-=t.fx*3/v.armor*D.dmg*dt}}
   }
+  {const gs=game.gust;if(gs.k>0)gs.k-=dt;else if(game.storm>.35&&(gs.cd-=dt)<=0){gs.cd=rand(14,26);gs.k=2.2;gs.a=STORM_DIR+rand(-.7,.7);
+      if(!gs.told){gs.told=true;toast('WHOOSH! A wind gust!',1.6,1)}}
+    if(gs.k>0){const f=Math.sin(Math.min(1,gs.k/2.2)*Math.PI)*9*game.storm*(game.diff==='rookie'?.5:1)/v.weight;P.px+=Math.cos(gs.a)*f*dt*3;P.pz+=Math.sin(gs.a)*f*dt*3}} // gusts shove the truck
   P.px*=Math.exp(-1.8*dt);P.pz*=Math.exp(-1.8*dt);
   const fx=Math.sin(P.h),fz=Math.cos(P.h);
   P.x+=(fx*P.speed+P.px)*dt;P.z+=(fz*P.speed+P.pz)*dt;
@@ -2042,9 +2048,11 @@ function startWave(){game.wave++;game.queue=waveList(game.wave);if(game.diff==='
     if(i<0&&game.wave===10)i=game.queue.length-1;if(i>=0)game.queue[i]=10}game.spawnT=2.5;toast(`WAVE ${game.wave}`,2.2,2)}
 function updateWaves(dt){
   const D=DIFF[game.diff];const active=tornados.filter(t=>!t.dying).length;
+  for(let i=game.cycQ.length-1;i>=0;i--){const q=game.cycQ[i];if((q.t-=dt)>0)continue;game.cycQ.splice(i,1);
+    const nt=makeTornado(q.ef,clamp(q.x,-HALF+60,HALF-60),clamp(q.z,-HALF+60,HALF-60));nt.cycled=true;toast('THE STORM IS CYCLING!\nA new tornado is forming!',2.8,2);SFX.siren()}
   if(game.between>0){game.between-=dt;if(game.between<=0)startWave();return}
   if(game.queue.length&&active<D.maxActive){game.spawnT-=dt;if(game.spawnT<=0){spawnTornado(game.queue.shift());game.spawnT=12}}
-  if(!game.queue.length&&active===0&&tornados.length===0){const bonus=150*game.wave;game.score+=bonus;toast(`WAVE ${game.wave} CLEARED!\n+${bonus} bonus`,3,3);game.between=6;SFX.win()}
+  if(!game.queue.length&&!game.cycQ.length&&active===0&&tornados.length===0){const bonus=150*game.wave;game.score+=bonus;toast(`WAVE ${game.wave} CLEARED!\n+${bonus} bonus`,3,3);game.between=6;SFX.win()}
 }
 
 // ================= RAMPAGE (you are the tornado) =================
@@ -2073,7 +2081,7 @@ function startRampage(){
   ME=makeTornado(RAMP.ladder[R_ST.level],-95,95);ME.player=true;ME.heading=-Math.PI/4;ME.pSpeed=0;R_ST.camYaw=ME.heading;makeCell();
   $('strRow').style.display=game.fight?'':'none';
   for(let i=0;i<14;i++)spawnCar(true);
-  Object.assign(game,{wave:1,score:0,kills:0,dmg:0,queue:[],between:0,storm:0,state:'play'});
+  Object.assign(game,{wave:1,score:0,kills:0,dmg:0,queue:[],between:0,storm:0,state:'play',cycQ:[],gust:{k:0,cd:20,told:false}});
   syncP();camPos.set(ME.x-Math.cos(ME.heading)*70,40,ME.z-Math.sin(ME.heading)*70);lookAt.set(ME.x,10,ME.z);
   ['menu','over','paused'].forEach(id=>$(id).classList.add('hidden'));$('hud').classList.remove('hidden');
   if(isTouch)$('touch').classList.remove('hidden');
@@ -2381,7 +2389,7 @@ function frame(now){
   if(game.state==='play'){game.time+=dt;playUpdate(dt)}
   else if(game.state==='menu'){game.time+=dt;menuUpdate(dt)}
   grass.material.uniforms.uCam.value.set(camera.position.x,camera.position.z);grass.material.uniforms.uTime.value=game.time;
-  grass.material.uniforms.uLight.value=hemi.intensity*.95+sun.intensity*.35;grass.material.uniforms.uWind.value=Math.max(game.storm*.4,rainLevel);
+  grass.material.uniforms.uLight.value=hemi.intensity*.95+sun.intensity*.35;grass.material.uniforms.uWind.value=Math.max(game.storm*.4,rainLevel)+(game.gust&&game.gust.k>0?Math.sin(Math.min(1,game.gust.k/2.2)*Math.PI)*.8:0);
   renderFrame();
 }
 function commonUpdate(dt,live){
@@ -2487,7 +2495,7 @@ function startGame(){
   if(truck){scene.remove(truck.root,truck.tr)}applyUpgrades(game.veh);truck=buildVehicle(game.veh);dressTruck(truck,game.veh);addCarLights(truck.root);scene.add(truck.root,truck.tr);
   const v=VEH[game.veh];Object.assign(P,{hp:100,fw:v.fw,tank:v.tank,fwCd:0,wreck:null,hintT:0,probes:3,probeQ:false});$('probeN').textContent=3;placeTruckAtHQ();R_ST.carT=0;for(let i=0;i<4;i++)spawnCar(true,true);
   camPos.set(P.x-30,10,P.z);lookAt.set(P.x,2,P.z);
-  Object.assign(game,{wave:0,score:0,kills:0,dmg:0,queue:[],between:0,storm:0,state:'play'});
+  Object.assign(game,{wave:0,score:0,kills:0,dmg:0,queue:[],between:0,storm:0,state:'play',cycQ:[],gust:{k:0,cd:20,told:false}});
   buildFwIcons();
   ['menu','over','paused'].forEach(id=>$(id).classList.add('hidden'));$('hud').classList.remove('hidden');
   if(isTouch)$('touch').classList.remove('hidden');

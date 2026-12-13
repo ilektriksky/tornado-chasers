@@ -14,7 +14,7 @@ The owner picked all ten ideas offered on 2026-12-13 and said to carry on in the
 - [x] 6. Weather probes (Storm Chaser)
 - [x] 7. Scout drone (Storm Chaser)
 - [x] 8. Dashcam view
-- [ ] 9. Real storm motion (SW to NE, cyclic tornadoes, gusts on the truck)
+- [x] 9. Real storm motion (SW to NE, cyclic tornadoes, gusts on the truck)
 - [ ] 10. Smart AUTO graphics + speed meter
 
 Details of each are under **Picked** in [BACKLOG.md](BACKLOG.md).
