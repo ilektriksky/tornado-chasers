@@ -497,7 +497,7 @@ function bakeTerrain(farms,flats=[]){
     for(const f of flats)m=Math.min(m,clamp((Math.hypot(x-f.x,z-f.z)-f.r)/22,0,1));
     m*=clamp((HALF-Math.max(Math.abs(x),Math.abs(z)))/40,0,1);m=m*m*(3-2*m);
     const h=3.4*Math.sin(x*.012+1.3)*Math.cos(z*.010-.7)+2.0*Math.sin(x*.027+z*.019)+1.1*Math.cos(x*.041-z*.033+2)+1.2;
-    HMAP[j*HN+i]=h*m;
+    HMAP[j*HN+i]=h*m-2.6*clamp((4-lakeD(x,z))/14,0,1); // the lake basin
   }
   const geo=new THREE.PlaneGeometry(WORLD,WORLD,288,288),pa=geo.attributes.position;
   for(let i=0;i<pa.count;i++)pa.setZ(i,hAt(pa.getX(i),-pa.getY(i)));
@@ -817,6 +817,23 @@ function onPropModelLoaded(key){let n=0;for(const p of props)if(p.obj.userData.m
 // the outer ring's farms (fixed spots; the power station sits at PLANT)
 const OUTER_FARMS=[[-500,300],[-470,110],[-300,480],[-120,500],[90,470],[300,520],[480,380],[500,150],[470,-80],[520,-300],[300,-500],[60,-520],[-200,-480],[-480,-430]].map(([x,z])=>({x,z}));
 const PLANT={x:-470,z:-205,r:56};
+// a lake east of town (a fixed spot with nothing on it, so no R() calls): a basin in the terrain, a muddy shore on the ground
+// canvas, and a shiny water disc that reflects the sky. In Be the Tornado, crossing it makes you a waterspout full of fish.
+const LAKE={x:330,z:-80,r:46,y:-.35};
+let lakeMesh=null;
+function lakeR(a){return LAKE.r*(1+.13*Math.sin(3*a+1)+.07*Math.sin(5*a+4)+.04*Math.sin(9*a))} // wobbly shore, radius by angle
+function lakeD(x,z){return Math.hypot(x-LAKE.x,z-LAKE.z)-lakeR(Math.atan2(z-LAKE.z,x-LAKE.x))} // <0 inside the water
+function drawLake(){const shore=(k,col)=>{g.fillStyle=col;g.beginPath();for(let i=0;i<=96;i++){const a=i/96*6.283,r=lakeR(a)+k;g.lineTo(toC(LAKE.x+Math.cos(a)*r),toC(LAKE.z+Math.sin(a)*r))}g.fill()};
+  g.filter='blur(6px)';shore(10,'rgba(106,92,64,.55)');shore(5,'#6a5a40');g.filter='none';shore(1,'#4a4030');
+  if(!lakeMesh){const c=document.createElement('canvas');c.width=c.height=256;const x=c.getContext('2d');x.fillStyle='rgb(128,128,255)';x.fillRect(0,0,256,256);
+    for(let i=0;i<500;i++){const px=Math.random()*256,py=Math.random()*256,r=2+Math.random()*7,gx=x.createRadialGradient(px-r*.3,py-r*.3,0,px,py,r);
+      gx.addColorStop(0,'rgba(150,150,255,.5)');gx.addColorStop(1,'rgba(110,110,255,0)');for(const dx of [-256,0,256])for(const dy of [-256,0,256]){x.fillStyle=gx;x.save();x.translate(dx,dy);x.beginPath();x.arc(px,py,r,0,6.283);x.fill();x.restore()}}
+    const nt=new THREE.CanvasTexture(c);nt.wrapS=nt.wrapT=THREE.RepeatWrapping;nt.repeat.set(14,14);
+    const wm=new THREE.MeshStandardMaterial({color:0x6f8894,roughness:.08,metalness:.85,normalMap:nt,normalScale:new THREE.Vector2(.35,.35)});envMat(wm);
+    const sh=new THREE.Shape();for(let i=0;i<=96;i++){const a=i/96*6.283,r=lakeR(a);sh[i?'lineTo':'moveTo'](Math.cos(a)*r,-Math.sin(a)*r)}
+    lakeMesh=new THREE.Mesh(new THREE.ShapeGeometry(sh,4),wm);lakeMesh.rotation.x=-Math.PI/2;lakeMesh.receiveShadow=true}
+  lakeMesh.position.set(LAKE.x,LAKE.y,LAKE.z);worldGrp.add(lakeMesh)}
+function updateLake(dt){if(lakeMesh)lakeMesh.material.normalMap.offset.x+=dt*.012*(1+game.storm*3)}
 const SPOTS=[
   {key:'school',x:112,z:-40,rot:0,r:17,mk:()=>mkBlock(20,10,24,0x8a3b2c,0x4a4440),o:{kind:'school',tough:3,value:6}},
   {key:'church',x:180,z:40,rot:Math.PI,r:14,mk:mkChurch,o:{kind:'church',tough:3,value:6}},
@@ -869,7 +886,7 @@ function buildWorld(seed){
   props=[];NIGHT.black=false;resetFlat();ENV.world.clear();STUMPS.count=0;worldGrp.add(STUMPS);solids=[];cows=[];zones=[];spinners=[];totalValue=0;
   for(const f of fireFx)if(f.m)scene.remove(f.m);fireFx.length=0;boomShake=0;
   R=mulberry32(seed);
-  drawGroundBase();
+  drawGroundBase();drawLake();
   // HQ
   {const gar=useModel(mkGarage(),'garage',Math.PI/2);gar.rotation.y=Math.PI/2;addProp(gar,HQ.x-2,HQ.z+26,{kind:'hq',solid:true,r:8,hx:9,hz:6,tough:99})}
   mkZone(HQ.x,HQ.z,10);
@@ -894,7 +911,7 @@ function buildWorld(seed){
     if(!farOK(fx,fz,farms,95))continue;
     farms.push({x:fx,z:fz});
   }
-  bakeTerrain(farms.concat(OUTER_FARMS),SPOTS.concat([PLANT]));
+  bakeTerrain(farms.concat(OUTER_FARMS),SPOTS.concat([PLANT,{x:LAKE.x,z:LAKE.z,r:LAKE.r*1.25}]));
   const buildFarm=f=>{
     const rot=Math.floor(R()*4)*Math.PI/2, c=Math.cos(rot), s=Math.sin(rot);
     const at=(ox,oz)=>[f.x+ox*c-oz*s,f.z+ox*s+oz*c];
@@ -1972,7 +1989,7 @@ function startRampage(){
   setModeUI();initAudio();clearDynamic();buildWorld(1337);
   if(truck){scene.remove(truck.root,truck.tr);truck=null}
   for(const p of props)if(p.kind==='hq')p.tough=5;
-  dropCell();Object.assign(R_ST,{rivalT:60,rivalWarn:0,pow:null,hay:0,babyCd:0,throwCd:0,str:100,toldFight:false,zoom:0,level:game.rSize==='grow'?0:Math.max(0,RAMP.ladder.indexOf(+game.rSize)),mass:0,boost:100,roarCd:0,guide:null,guideT:0,strongT:0,won:false,carT:0,chaserT:12,toldChasers:false});
+  dropCell();Object.assign(R_ST,{fish:0,fishT:0,toldFish:false,rivalT:60,rivalWarn:0,pow:null,hay:0,babyCd:0,throwCd:0,str:100,toldFight:false,zoom:0,level:game.rSize==='grow'?0:Math.max(0,RAMP.ladder.indexOf(+game.rSize)),mass:0,boost:100,roarCd:0,guide:null,guideT:0,strongT:0,won:false,carT:0,chaserT:12,toldChasers:false});
   R_ST.townAll=props.filter(p=>p.solid&&p.x>TOWN.x0&&p.x<TOWN.x1&&p.z>TOWN.z0&&p.z<TOWN.z1);
   // touch down in farm country north-west of HQ
   ME=makeTornado(RAMP.ladder[R_ST.level],-95,95);ME.player=true;ME.heading=-Math.PI/4;ME.pSpeed=0;R_ST.camYaw=ME.heading;makeCell();
@@ -2030,6 +2047,20 @@ function updateRival(dt){
     R_ST.mass=Math.max(RAMP.need[R_ST.level],R_ST.mass-8*dt);
     if((R_ST.rivalWarn-=dt)<=0){R_ST.rivalWarn=4;toast('THE RIVAL IS STEALING FROM YOU!\nRun away, or grow and come back!',2.5,2)}}
 }
+// ---- over the lake your tornado turns into a white waterspout and scoops up fish; once you leave, they rain down wherever you go
+const FISH=[],FISH_BODY=new THREE.SphereGeometry(.4,10,6).scale(1,.42,.22),FISH_TAIL=new THREE.ConeGeometry(.22,.4,4).rotateZ(Math.PI/2).scale(1,1,.3).translate(-.5,0,0);
+function updateSpout(dt){const t=ME,gy=hAt(t.x,t.z);
+  if(lakeD(t.x,t.z)<0&&t.grow>=1){givePower('water',12);R_ST.fish=Math.min(60,R_ST.fish+dt*5);
+    const Rc=coreR(t);for(let i=0;i<6;i++){const a=Math.random()*6.283,r=Rc*rand(.6,1.3);spark(t.x+Math.cos(a)*r,LAKE.y+.2,t.z+Math.sin(a)*r,-Math.sin(a)*8,rand(4,12),Math.cos(a)*8,rand(.5,1.1),.8,.9,1.05,-6)}}
+  else if(R_ST.fish>=1&&lakeD(t.x,t.z)>12&&(R_ST.fishT-=dt)<=0){R_ST.fishT=.18;R_ST.fish--;
+    if(!R_ST.toldFish){R_ST.toldFish=true;toast("IT'S RAINING FISH!",2.4,3)}
+    const gold=Math.random()<.3,m=new THREE.Group();m.add(new THREE.Mesh(FISH_BODY,M(gold?0xe88a2a:0xa9b8c0)),new THREE.Mesh(FISH_TAIL,M(gold?0xd8702a:0x8c9ca4)));
+    const a=Math.random()*6.283,d=coreR(t)*rand(1.3,3.2);m.position.set(t.x+Math.cos(a)*d,gy+t.H*rand(.35,.6),t.z+Math.sin(a)*d);m.rotation.y=Math.random()*6.28;m.scale.setScalar(2.2);scene.add(m);
+    FISH.push({m,vy:0,spin:rand(-8,8),land:0});if(FISH.length>80){scene.remove(FISH[0].m);FISH.shift()}}
+  for(let i=FISH.length-1;i>=0;i--){const f=FISH[i],p=f.m.position,gh=hAt(p.x,p.z)+.12;
+    if(!f.land){f.vy=Math.max(-22,f.vy-18*dt);p.y+=f.vy*dt;f.m.rotation.x+=f.spin*dt;if(p.y<=gh){f.land=1e-3;p.y=gh;f.m.rotation.set(Math.PI/2,f.m.rotation.y,0);game.score+=5}}
+    else{f.land+=dt;const flop=f.land<5?Math.abs(Math.sin(f.land*9))*.25*(1-f.land/5):0;p.y=gh+flop;f.m.rotation.z=flop*2; // flip-flop!
+      if(f.land>25){scene.remove(f.m);FISH.splice(i,1)}}}}
 function townFlattened(){
   if(R_ST.won||game.mode!=='rampage'||game.state!=='play')return;R_ST.won=true;game.state='over';SFX.win();$('toast').classList.remove('show');toastT=0;
   $('overTitle').textContent='TOWN FLATTENED!';$('overStars').textContent='★★★';
@@ -2068,7 +2099,7 @@ function updateMe(dt){
   syncP();
 }
 // ---- Super tornadoes: what you swallow changes you for a while (gas station: fire, power station/transformers/pylons: electric, 6 hay bales: hay)
-const POWERS={fire:{name:'FIRE TORNADO',col:new THREE.Color(1.5,.5,.12),msg:'You swallowed the gas station!'},zap:{name:'ELECTRIC TORNADO',col:new THREE.Color(.55,.8,1.7),msg:'Crackling with power!'},hay:{name:'HAY TORNADO',col:new THREE.Color(1.15,.9,.35),msg:'So much hay!'}};
+const POWERS={water:{name:'WATERSPOUT',col:new THREE.Color(1.25,1.45,1.75),msg:'Scooping up the fish!'},fire:{name:'FIRE TORNADO',col:new THREE.Color(1.5,.5,.12),msg:'You swallowed the gas station!'},zap:{name:'ELECTRIC TORNADO',col:new THREE.Color(.55,.8,1.7),msg:'Crackling with power!'},hay:{name:'HAY TORNADO',col:new THREE.Color(1.15,.9,.35),msg:'So much hay!'}};
 function givePower(kind,sec){if(R_ST.pow&&R_ST.pow.kind===kind){R_ST.pow.t=Math.max(R_ST.pow.t,sec);return}
   R_ST.pow={kind,t:sec,zapT:0};const P0=POWERS[kind];toast(`${P0.name}!!!\n${P0.msg}`,2.6,3);game.flash=Math.max(game.flash,.8);
   if(kind==='zap')SFX.zap(.9);else if(kind==='fire')SFX.boom(.6);else SFX.win()}
@@ -2077,6 +2108,7 @@ function updatePower(dt){const pw=R_ST.pow,t=ME;if(!pw)return;pw.t-=dt;if(pw.t<=
   for(let i=0;i<n;i++){const h=Math.random()*.6,[bx,bz]=bendAt(t,h),a=Math.random()*6.283,rad=Rc*(.45+h*1.6)*rand(.8,1.15),x=t.x+bx+Math.cos(a)*rad,z=t.z+bz+Math.sin(a)*rad,y=gy+h*t.H,tv=rad*2.2;
     if(pw.kind==='fire')spark(x,y,z,-Math.sin(a)*tv,rand(3,9),Math.cos(a)*tv,rand(.5,1.1),1.6,.55+Math.random()*.45,.1,3);
     else if(pw.kind==='zap')spark(x,y,z,-Math.sin(a)*tv,rand(-2,2),Math.cos(a)*tv,rand(.15,.35),.6,.85,1.8,0);
+    else if(pw.kind==='water')spark(x,y,z,-Math.sin(a)*tv,rand(2,8),Math.cos(a)*tv,rand(.6,1.3),.85,.95,1.15,-3);
     else spark(x,y,z,-Math.sin(a)*tv*1.3,rand(1,5),Math.cos(a)*tv*1.3,rand(1,1.8),1.1,.9,.4,-2)}
   if(pw.kind==='fire'){if(Math.random()<dt*8){const a=Math.random()*6.283,d=Math.random()*Rc;g.fillStyle='rgba(24,20,16,.18)';g.beginPath();g.arc(toC(t.x+Math.cos(a)*d),toC(t.z+Math.sin(a)*d),sC(Rc*rand(.2,.45)),0,6.283);g.fill();groundDirty=true}
     if(game.night&&Math.random()<dt*4)nightGlow(t.x,gy+12,t.z,0xff7a28,4)}
@@ -2254,7 +2286,7 @@ function updateRampHUD(){
   else{arrow.style.opacity=.25;$('nearest').textContent='Smash anything!'}
 }
 function rampUpdate(dt){
-  updateMe(dt);updateRival(dt);commonUpdate(dt,true);updateTraffic(dt);updateChasers(dt);updateRampCamera(dt);
+  updateMe(dt);updateRival(dt);updateSpout(dt);commonUpdate(dt,true);updateTraffic(dt);updateChasers(dt);updateRampCamera(dt);
   sun.position.set(ME.x+60,100,ME.z+40);sun.target.position.set(ME.x,0,ME.z);
   toastT-=dt;if(toastT<=0)$('toast').classList.remove('show');
   if((hudFrame++&1)===0)updateRampHUD();
@@ -2279,7 +2311,7 @@ function commonUpdate(dt,live){
   NIGHT.lit=game.night?.14+game.flash*.9:1;
   updateTornados(dt,live);updateDebris(dt);updateCows(dt);updateRockets(dt);updateSparks(dt);updateFallen(dt);
   for(const s of spinners){if(s.userData.spinZ)s.rotation.z-=dt*3;else s.rotation.y+=dt*1.2}
-  updateFire(dt);updateSteam(dt);
+  updateFire(dt);updateSteam(dt);updateLake(dt);
   for(const z of zones){z.ring.material.opacity=.6+.35*Math.sin(game.time*4);z.beam.material.opacity=.18+.1*Math.sin(game.time*3);z.beam.visible=!(game.state!=='menu'&&Math.hypot(P.x-z.x,P.z-z.z)<z.r+6)}
   
   // storm mood
@@ -2321,6 +2353,7 @@ function clearDynamic(){
   for(const t of tornados)disposeTornado(t);tornados=[];
   debris=[];for(const r of rockets)scene.remove(r.m);rockets=[];spL.fill(0);spPos.fill(-999);
   for(const b of bolts)scene.remove(b.line);bolts=[];
+  for(const f of FISH)scene.remove(f.m);FISH.length=0;
   ME=null;cars=[];chasers=[];tips.length=0;clearClear();dropCell();
 }
 function setupMenuScene(){clearDynamic();buildWorld(1337);P.x=40;P.z=-30;const t=spawnTornado(3,true);t.x=60;t.z=-40;t.age=10}
