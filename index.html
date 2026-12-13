@@ -1961,7 +1961,7 @@ const RAMP={ladder:[1,2,3,4,5,10],need:[0,20,60,130,230,380]};
 const MASS={lamp:1,tree:1,hay:1,pole:1,fence:.5,cow:1,pig:1,horse:1,car:3,rig:6,chaser:4,pylon:4,transformer:2,stack:8,cooling:16,plant:16,tractor:3,pickup:3,windmill:3,house:6,barn:8,silo:5,tower:10,school:12,church:12,gas:10,hq:15};
 const NAMES={house:'FARMHOUSE',barn:'BARN',silo:'SILO',shop:'BUILDING',tower:'WATER TOWER',school:'SCHOOL',church:'CHURCH',gas:'GAS STATION',hq:'BIG GARAGE',plant:'POWER STATION',cooling:'COOLING TOWER',stack:'SMOKESTACK',pylon:'POWER TOWER'};
 const R_ST={pow:null,hay:0,babyCd:0,throwCd:0,str:100,cell:null,beams:[],level:0,mass:0,boost:100,roarCd:0,camYaw:0,guide:null,guideT:0,strongT:0,townAll:[],won:false,carT:0,chaserT:0,toldChasers:false};
-function massOf(p){return p.kind==='shop'?(p.r>8?14:6):(MASS[p.kind]??1)}
+function massOf(p){return p.m?p.m:p.kind==='shop'?(p.r>8?14:6):(MASS[p.kind]??1)}
 function setModeUI(){
   const r=game.mode==='rampage';document.body.classList.toggle('rampage',r);
   $('lWave').textContent=r?'SIZE':'WAVE';$('lKills').textContent=r?'SMASHED':'STOPPED';$('lDmg').textContent=r?'TOWN LEFT':'TOWN DAMAGE';
@@ -1972,7 +1972,7 @@ function startRampage(){
   setModeUI();initAudio();clearDynamic();buildWorld(1337);
   if(truck){scene.remove(truck.root,truck.tr);truck=null}
   for(const p of props)if(p.kind==='hq')p.tough=5;
-  dropCell();Object.assign(R_ST,{pow:null,hay:0,babyCd:0,throwCd:0,str:100,toldFight:false,zoom:0,level:game.rSize==='grow'?0:Math.max(0,RAMP.ladder.indexOf(+game.rSize)),mass:0,boost:100,roarCd:0,guide:null,guideT:0,strongT:0,won:false,carT:0,chaserT:12,toldChasers:false});
+  dropCell();Object.assign(R_ST,{rivalT:60,rivalWarn:0,pow:null,hay:0,babyCd:0,throwCd:0,str:100,toldFight:false,zoom:0,level:game.rSize==='grow'?0:Math.max(0,RAMP.ladder.indexOf(+game.rSize)),mass:0,boost:100,roarCd:0,guide:null,guideT:0,strongT:0,won:false,carT:0,chaserT:12,toldChasers:false});
   R_ST.townAll=props.filter(p=>p.solid&&p.x>TOWN.x0&&p.x<TOWN.x1&&p.z>TOWN.z0&&p.z<TOWN.z1);
   // touch down in farm country north-west of HQ
   ME=makeTornado(RAMP.ladder[R_ST.level],-95,95);ME.player=true;ME.heading=-Math.PI/4;ME.pSpeed=0;R_ST.camYaw=ME.heading;makeCell();
@@ -2009,6 +2009,26 @@ function levelUp(){
   game.flash=1;SFX.thunder(1);SFX.win();boomShake=Math.max(boomShake,.8);
   toast(ef===10?'EF10 MEGA TORNADO!!!\nYOU ARE UNSTOPPABLE!':`EF${ef}! YOU GREW!\n${ef===2?'Now you can smash shops!':ef===3?'Now the big buildings!':ef===5?'Even the fire station!':'Bigger and badder!'}`,3,3);
   for(let i=0;i<(ef===10?14:5);i++)setTimeout(()=>{if(ME)burst(ME.x+rand(-30,30),rand(40,80),ME.z+rand(-30,30),ef===10?.78:Math.random())},i*200);
+}
+// ---- a rival tornado touches down now and then and wrecks the county on its own. Run into it: if you are wider you swallow it
+// (a big growth boost); if it is wider it pushes you away and steals some of your growth (never a whole level), so run!
+function updateRival(dt){
+  let rv=tornados.find(t=>t.rival&&!t.dying);
+  if(!rv){if((R_ST.rivalT-=dt)>0)return;R_ST.rivalT=70;
+    const my=ME.ef===10?5:ME.ef,ef=clamp(my+(Math.random()<.5?-1:1),1,5),a=Math.random()*6.283;
+    const x=clamp(ME.x+Math.cos(a)*230,-HALF+80,HALF-80),z=clamp(ME.z+Math.sin(a)*230,-HALF+80,HALF-80);
+    rv=makeTornado(ef,x,z);rv.rival=true;rv.life=80;R_ST.rivalWarn=0;
+    toast(`A RIVAL EF${ef} TORNADO!\n${ef<ME.ef?'You are bigger: go swallow it!':'It is bigger than you: keep away!'}`,3,2);SFX.thunder(.7);return}
+  if(rv.grow<1)return;
+  if((rv.life-=dt)<=0){rv.dying=true;rv.dieT=0;toast('The rival tornado roped out.',2,1);return}
+  const d=Math.hypot(rv.x-ME.x,rv.z-ME.z),me=coreR(ME),it=coreR(rv);
+  if(d>me+it)return;
+  if(me>it*1.05){rv.dying=true;rv.dieT=0;game.flash=1;SFX.thunder(1);boomShake=Math.max(boomShake,.6);
+    rampEat({kind:'rival',m:12*rv.ef,alive:false});game.score+=200*rv.ef;toast(`YOU SWALLOWED THE RIVAL!\n+${200*rv.ef}`,3,3);
+    for(let i=0;i<5;i++)setTimeout(()=>{if(ME)burst(ME.x+rand(-20,20),rand(30,60),ME.z+rand(-20,20),Math.random())},i*200)}
+  else{const nx=(ME.x-rv.x)/(d||1),nz=(ME.z-rv.z)/(d||1),k=(me+it-d)*dt*2.5;ME.x+=nx*k;ME.z+=nz*k; // it shoves you out
+    R_ST.mass=Math.max(RAMP.need[R_ST.level],R_ST.mass-8*dt);
+    if((R_ST.rivalWarn-=dt)<=0){R_ST.rivalWarn=4;toast('THE RIVAL IS STEALING FROM YOU!\nRun away, or grow and come back!',2.5,2)}}
 }
 function townFlattened(){
   if(R_ST.won||game.mode!=='rampage'||game.state!=='play')return;R_ST.won=true;game.state='over';SFX.win();$('toast').classList.remove('show');toastT=0;
@@ -2234,7 +2254,7 @@ function updateRampHUD(){
   else{arrow.style.opacity=.25;$('nearest').textContent='Smash anything!'}
 }
 function rampUpdate(dt){
-  updateMe(dt);commonUpdate(dt,true);updateTraffic(dt);updateChasers(dt);updateRampCamera(dt);
+  updateMe(dt);updateRival(dt);commonUpdate(dt,true);updateTraffic(dt);updateChasers(dt);updateRampCamera(dt);
   sun.position.set(ME.x+60,100,ME.z+40);sun.target.position.set(ME.x,0,ME.z);
   toastT-=dt;if(toastT<=0)$('toast').classList.remove('show');
   if((hudFrame++&1)===0)updateRampHUD();
