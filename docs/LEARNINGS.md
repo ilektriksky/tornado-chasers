@@ -1,0 +1,40 @@
+# Learnings
+
+Things that were not obvious and cost time to find out. Add one when a bug or a test surprises you; say what happened and what to do instead.
+Rules that describe how the game works belong in [CLAUDE.md](../CLAUDE.md); this file is for the why and the traps.
+
+## Working with the owner and the kids
+
+- The owner tests on an **iPhone 17 Pro Max**. Fancy mode was slow there at EF3 and up, worse as debris piled up (2026-12-12). Anything that adds draw calls, shadows or per-frame CPU work needs a phone thought.
+- Bridger (6) asks for things in his own words ("make it look better!", "be the tornado", rope tornadoes, big rigs). Requests from the kids are noted in CLAUDE.md next to the feature so they aren't undone.
+- The owner likes **a list of 5 ideas with at least 2 graphics ones**, then picks by number. Give a recommendation, keep each idea to a few plain sentences.
+
+## Rendering (three.js r128)
+
+- **EffectComposer with an MSAA render target has pixel ratio 1.** Passing the renderer's pixel ratio to it doubled the resolution. Use the composer's own ratio (`cpr0`) times `resScale`.
+- **Frame-time targets must be reachable at 60 Hz.** A "good" threshold of 15 ms can never be hit on a 60 Hz screen, so resolution never climbed back. `adaptRes` uses < 18.5 ms for 5 s.
+- **Flying debris casting shadows doubled the draw calls** of a big storm. Debris now casts none, and is capped at 160.
+- **Prefer one draw call for many small things:** the debris swarm is one instanced mesh moved entirely in the vertex shader; stumps are one `InstancedMesh`; each building wreck is one merged mesh with vertex colours.
+- **Self-lit `ShaderMaterial`s ignore scene lights**, so night mode had to dim the storm shaders itself (`uLit`).
+- **Lambert lighting is per vertex**, so truck headlights on the big ground mesh looked blotchy. They are drawn per pixel in the ground and grass shaders instead.
+- **`PMREMGenerator.fromScene` renders into an RGBE target.** A custom `ShaderMaterial` in that scene must end with `gl_FragColor=linearToOutputTexel(gl_FragColor)`, or the environment map decodes as huge values and every PBR model turns white.
+- **`scene.environment` only lights `MeshStandardMaterial`.** Lambert ignores it, so the sky lighting only reaches textured GLB parts.
+- **No sRGB output in this renderer.** `prepModel` converts glTF linear colours to sRGB and marks textures Linear so models match the hand-made materials. Shiny PBR with no env map bloomed to white, which is why untextured parts became Lambert.
+- **GLB clones share materials.** Change a material for one object (lit windows, paint) only on a clone, and give a patched clone a `customProgramCacheKey` so three.js doesn't reuse the unpatched program.
+- **Masks made from glTF atlases need `flipY=false`** to line up with the model's UVs.
+- **Storm layers don't write depth**, so `renderOrder` decides what covers what. The rain curtain is split into a far and near wall so rain behind a tornado never paints over it.
+
+## World and gameplay
+
+- **`buildWorld` uses a seeded `R()`.** One extra `R()` call anywhere before the end moves every tree, hay bale and cow. New things use fixed spots, or go after the last `R()` call; runtime effects use `Math.random`.
+- **Keep the funnel bend in step:** `bendAt` in JS and `bendXZ` in GLSL must match, or debris and rockets drift off the visible funnel. New shaders that follow the funnel (the debris swarm) include `BEND_GLSL` and get the same uniforms.
+- **Use `t.fx` (EF capped at 6), not `t.ef`, for forces and damage**, so the EF10 stays beatable. Change looks freely, but leave the hit zone (`coreR`) alone.
+- **Module-level state must be reset per game.** `NIGHT.black` stayed true after one blackout, so the next game's blackout never fired. Reset per-game flags in `buildWorld` or `startGame`.
+
+## Testing in headless Chromium
+
+- **Game time runs slowly headless** (low frame rate, capped `dt`). Timed effects look broken when they're just slow: wait longer, or jump their timers forward in the test.
+- **Reloading the page fires `pagehide`**, which saves the garage over anything a test put in localStorage. Set state through `__game` instead of localStorage plus reload.
+- **The Rampage camera has its own `camera.lookAt(lookAt)`.** A test hook that overrides the camera must patch every occurrence, not only the chase camera's.
+- Menu buttons can be hidden or covered: click them with `element.click()` in `evaluate` rather than Playwright's click.
+- For screenshots of something specific, move the camera there and hide traffic: a big rig parked in front of the camera ruined the first night shots.

@@ -92,34 +92,28 @@ There's no test suite. Check changes in headless Chromium with Playwright:
 - With no network access, serve three.js from a local `npm i three@0.128.0` by routing `**/three.min.js` and `**/examples/js/**` to `node_modules/three/...`.
 - To test the core loop, start a game and wait for a tornado (`__game.tornados()[0].age > 5`). Move `__game.P` into it, press Space a few times, hold E, and check `game.kills`.
 - Before committing, syntax-check the inline script with `new Function(...)`.
-- Headless runs at a low frame rate, so time-based checks there are slower than in a real browser.
+- Headless runs at a low frame rate, so time-based checks there are slower than in a real browser. More testing traps are in [docs/LEARNINGS.md](docs/LEARNINGS.md).
 
-## Status
+## Models (Meshy)
 
-Done:
-- Core loop, three vehicles, Rookie and Pro modes, waves, minimap and compass, touch controls (left-thumb floating joystick: sideways steers, up is gas, down is brake/reverse; the right side holds only FIREWORKS and ABSORB), synthesized sound
-- Menacing shader tornadoes: rope-to-wedge funnels, wall cloud, rain curtains, debris cloud, storm sky, lightning
-- Rolling hills, swaying grass and wheat, bloom, Fancy/Fast graphics setting
-- Rampage mode, step 1 of "be the tornado" (see Gameplay rules)
+Every prop and vehicle in `models/` falls back to its procedural model if it fails to load (e.g. from `file://`). The owner keeps Meshy's full-size originals in `models/src/` (gitignored) and they are shrunk before committing.
 
-## Next up
+- **Vehicles:** `MODEL_FILES` and `GLB_FIT` sit just above `buildVehicle`. GLB_FIT sets facing, scale and `steerMax`, the front wheel turn limit (the ironclad's Meshy rig says ±25°). `rigGLB` re-parents the nodes named "wheel"/"tire" and "steer" into spin and steer groups in the truck frame.
+- **Props:** the `PROP_MODELS` table is in WORLD PROPS. The procedural prop is always built first, so the seeded layout and `R()` sequence never change. **Anything new added to `buildWorld` must not call `R()`** (use fixed spots, as the farm extras and `SPOTS` do), or every tree, hay bale and cow moves. `useModel(obj,key,rot)` tags a prop (`userData.modelScale` sizes it, as trees do), and `swapProp` puts the model in its group (now, or when the file loads) and resizes the collider (box `hx`/`hz`, or round `r`) and the camera height `h`.
+- **Where things go:** storefronts on the small town lots (by position hash, facing their street), the two office buildings on the big lots, school, church and gas station at `SPOTS` (flattened in `bakeTerrain` and kept clear of trees). Each farm also gets a windmill, tractor, parked pickup, a pig pen (8 fence sections, 2 pigs) and 2 horses at fixed local spots.
+- **`like`:** a `PROP_MODELS` entry with `like:'gas'` (the wreck) is not re-centred or re-fitted. It reuses the intact model's scale and origin, as Meshy asked, so the pumps line up.
+- `prepModel` turns untextured materials into Lambert, since shiny PBR blooms to white with no env map.
+- Keep each file under 15 MB, and a few MB if it can be. Meshy textures are often 2048–4096px: move the original to `models/src/` and run `python3 tools/shrink-glb.py models/src/x.glb models/x.glb` (textures to 1024px, metal/roughness 512; use 512 for small props).
+- Every model's front is +z, except the cow, pig, horse and parked pickup, which get `rotY: π/2` (animals walk along +x; the pickup's nose is at -x).
 
-1. **Meshy models.** All done. Every prop and vehicle in `models/` falls back to its procedural model if it fails to load (e.g. from `file://`). The owner keeps Meshy's full-size originals in `models/src/` (gitignored) and they are shrunk before committing.
-   - **Vehicles:** `MODEL_FILES` and `GLB_FIT` sit just above `buildVehicle`. GLB_FIT sets facing, scale and `steerMax`, the front wheel turn limit (the ironclad's Meshy rig says ±25°). `rigGLB` re-parents the nodes named "wheel"/"tire" and "steer" into spin and steer groups in the truck frame.
-   - **Props:** the `PROP_MODELS` table is in WORLD PROPS. The procedural prop is always built first, so the seeded layout and `R()` sequence never change. **Anything new added to `buildWorld` must not call `R()`** (use fixed spots, as the farm extras and `SPOTS` do), or every tree, hay bale and cow moves. `useModel(obj,key,rot)` tags a prop (`userData.modelScale` sizes it, as trees do), and `swapProp` puts the model in its group (now, or when the file loads) and resizes the collider (box `hx`/`hz`, or round `r`) and the camera height `h`.
-   - **Where things go:** storefronts on the small town lots (by position hash, facing their street), the two office buildings on the big lots, school, church and gas station at `SPOTS` (flattened in `bakeTerrain` and kept clear of trees). Each farm also gets a windmill, tractor, parked pickup, a pig pen (8 fence sections, 2 pigs) and 2 horses at fixed local spots.
-   - **`like`:** a `PROP_MODELS` entry with `like:'gas'` (the wreck) is not re-centred or re-fitted. It reuses the intact model's scale and origin, as Meshy asked, so the pumps line up.
-   - `prepModel` turns untextured materials into Lambert, since shiny PBR blooms to white with no env map.
-   - Keep each file under 15 MB, and a few MB if it can be. Meshy textures are often 2048–4096px: move the original to `models/src/` and run `python3 tools/shrink-glb.py models/src/x.glb models/x.glb` (textures to 1024px, metal/roughness 512; use 512 for small props).
-   - Every model's front is +z, except the cow, pig, horse and parked pickup, which get `rotY: π/2` (animals walk along +x; the pickup's nose is at -x).
-2. **Rampage step 2** (after the kids have tested step 1): chasers that fight back, e.g. scanning and absorbing your tornado so you shrink, and you have to outrun or outgrow them. Step 3 is brother vs brother (one tornado, one chase truck), which shares the work with two players below.
-3. **Two players.** Split-screen co-op with separate cameras, keyboard plus Gamepad API controls, and team-up bonuses. Possibly also a shared-truck mode where one player drives and the other runs the fireworks and absorber.
-4. **Multi-device mode**, hosted on the owner's home server (a Mac). Planned for after the models.
-5. **Nice to have:** cameras that avoid tornado clipping, a dust trail behind the truck.
-6. **Possible future: rescue mission.** A farmer radios for help mid-wave; race there, pick up their animals or family and get them to a storm shelter before the tornado arrives. Tabled by the owner, not scheduled.
-7. **Idea list not yet picked** (offered to the owner, none chosen yet): rain drops on the camera and mud spray, hail, a truck that gets muddy and dented (washed and fixed at HQ), sunset storms (a SUNSET choice beside Day/Night), wind pulling crops, trees and dust toward the tornado, a weather radio voice (browser speech) with a mini radar, dirt-ramp jumps and stunt points, and a golden cow hunt that unlocks gold paint. The owner said no to storm photos.
+## Planning docs
+
+- [docs/NEXT-STEPS.md](docs/NEXT-STEPS.md): what to do next, in order, plus known rough edges. Read it at the start of a session.
+- [docs/BACKLOG.md](docs/BACKLOG.md): every idea and its state (candidates, roadmap, tabled, turned down, shipped with dates). When the owner picks, tables or turns down an idea, update it there, not here.
+- [docs/LEARNINGS.md](docs/LEARNINGS.md): traps and non-obvious lessons (rendering, world, headless testing, how the owner likes to work). Read it before graphics or test work; add to it when something surprises you.
 
 ## Working agreements
 
 - Commit messages explain what changed and why. Push to `main` (the owner asked for this; the repo exists only for this game).
 - After a change, tell the owner what to try in the game, and keep it plain. The players are kids.
+- After shipping, update [docs/BACKLOG.md](docs/BACKLOG.md) (Shipped) and [docs/NEXT-STEPS.md](docs/NEXT-STEPS.md).
