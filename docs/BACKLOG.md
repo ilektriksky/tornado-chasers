@@ -5,18 +5,7 @@ When the owner picks, tables or turns down an idea, move it here and add the dat
 
 ## Picked (to build next)
 
-Picked by the owner on 2026-12-13 (all ten). Build order and progress are in [NEXT-STEPS.md](NEXT-STEPS.md).
-
-- **Freeze still things, cheaper shadows:** Mark buildings, trees and poles as not moving so the CPU stops updating them every frame; only things near the camera cast shadows; a smaller shadow map on phones.
-- **Smart AUTO graphics + speed meter:** A hidden frame-rate readout (tap the score box) and an AUTO setting that switches individual effects down in order (grass amount, 3D funnel steps, bloom, rain) before dropping resolution.
-- **Better lightning:** Branching bolts with a glow, crawlers racing along the cloud base, the strike point lighting the ground, cloud-to-ground forks hitting poles and trees.
-- **Dashcam view:** A camera button for a view from inside the truck: hood, dashboard, wipers sweeping rain off the windshield, debris bouncing off the glass.
-- **Rival tornado (Rampage):** Another AI tornado roams the county. Bigger than it: crash in and swallow it to grow huge. Smaller: it steals things from your funnel, so run.
-- **Lake and waterspout (Rampage):** A lake out in the county (fixed spot); cross it and you become a white waterspout that sucks up water and fish, then rains fish on the town.
-- **Weather probes:** Drop probes in a tornado's path (like real storm chasers' "turtles"); bonus points if the tornado passes right over one.
-- **Scout drone:** Launch a drone that flies into the tornado and scans it from a distance, on a cooldown, so younger players can scan without driving right in.
-- **Tornado types:** Multi-vortex tornadoes with little whirls dancing around the base, rain-wrapped ones hidden in rain until close, and narrow stovepipes.
-- **Real storm motion:** Storms travel south-west to north-east like real ones; when a tornado ropes out the same storm can drop a new one nearby (cyclic supercell); gusty winds behind it push the truck.
+Nothing right now: the 2026-12-13 sprint has shipped.
 
 ## Candidates (offered, not picked yet)
 
@@ -52,6 +41,7 @@ Picked by the owner on 2026-12-13 (all ten). Build order and progress are in [NE
 
 | Date | What |
 |---|---|
+| 2026-12-13 | Ten-feature sprint: batched poles/hay/fences and fog culling, better lightning, tornado kinds (stovepipe, rain-wrapped, multi-vortex), rival tornado, lake and waterspout with raining fish, weather probes, scout drone, dashcam view, real storm motion (SW→NE, cycling, gusts), AUTO graphics and a speed meter |
 | 2026-12-12 | Be the Tornado sprint: super tornadoes (fire, electric, hay), baby tornadoes, throw stuff, fight-back mode (Rampage step 2), your own supercell, scour marks and flattened crops (all tornadoes) |
 | 2026-12-12 | Sunbeams and a rainbow after a win; garage (paint, light bar, monster tyres, firework rack, armor); sky lighting on textured models |
 | 2026-12-12 | Debris swarm round every tornado; wreckage that stays (snapped trunks, leaning poles, building slabs and board piles) |

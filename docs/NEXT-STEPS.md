@@ -2,24 +2,13 @@
 
 What to do next, in order. Keep it short: when a step is done, delete it here and add it to **Shipped** in [BACKLOG.md](BACKLOG.md).
 
-## Now: the ten-feature sprint (picked 2026-12-13)
+## Now: the kids play-test
 
-The owner picked all ten ideas offered on 2026-12-13 and said to carry on in the next session if this one runs out. Build in this order, one commit (pushed) per feature, and tick each off here as it ships. Graphics and realism lead; speed work is there to make room for them (see [LEARNINGS.md](LEARNINGS.md)).
+The ten-feature sprint picked on 2026-12-13 has shipped (see **Shipped** in [BACKLOG.md](BACKLOG.md)). Next:
 
-- [x] 1. Freeze still things, cheaper shadows: shipped as batching + fog culling (draw calls at HQ 995 → 685). Freezing matrices was measured and skipped (0.45 ms → 0.29 ms, not worth it); shadows already only cover ±70 m around you and a smaller map would look worse.
-- [x] 2. Better lightning
-- [x] 3. Tornado types (multi-vortex, rain-wrapped, stovepipe)
-- [x] 4. Rival tornado (Be the Tornado)
-- [x] 5. Lake and waterspout (Be the Tornado; the lake is a fixed spot, no `R()`)
-- [x] 6. Weather probes (Storm Chaser)
-- [x] 7. Scout drone (Storm Chaser)
-- [x] 8. Dashcam view
-- [x] 9. Real storm motion (SW to NE, cyclic tornadoes, gusts on the truck)
-- [ ] 10. Smart AUTO graphics + speed meter
-
-Details of each are under **Picked** in [BACKLOG.md](BACKLOG.md).
-
-Still waiting from the last sprint: the kids' play-test of Be the Tornado (is FIGHT BACK too hard or too easy? tune `fightDrain`), and a check on the iPhone 17 Pro Max of everything since night mode.
+- Play-test with the kids and ask what they think of: the rival tornado (too hard to run from when it's bigger?), the waterspout and fish, the probes and drone (do they use them?), the dashcam view, and FIGHT BACK (tune `fightDrain`).
+- Check on the iPhone 17 Pro Max: tap the score box to see SPEED. AUTO should sit at A0–A2 in normal play; if it keeps dropping to A4–A5, find the cost.
+- Then offer the next round of ideas (the owner likes 5–10 with a recommendation; graphics and realism lead).
 
 ## Known rough edges (small fixes, do when nearby)
 
@@ -27,6 +16,10 @@ Still waiting from the last sprint: the kids' play-test of Be the Tornado (is FI
 - Lit windows: the gas station has none (its glass wasn't picked up by the mask script), the fire station barely glows, and the modern office's lit patches don't line up exactly with its window grid.
 - Garage points are saved per browser, so each device keeps its own bank.
 - The supercell's hail is white sparks and reads a bit like snow; real hail streaks and bounces would look better.
+- Dashcam: on the Ironclad the flat armoured roof runs almost to the nose, so hardly any hood shows.
+- Multi-vortex sub-funnels are pale columns; they could take the parent's darker colour and lean with its bend.
+- Fish land on the ground inside buildings' footprints (they don't land on roofs).
+- The truck can drive through the lake (it's a shallow basin): no splash yet.
 
 ## After that
 

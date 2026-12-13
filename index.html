@@ -23,7 +23,7 @@ html,body{height:100%;margin:0;overflow:hidden;background:var(--sky);color:var(-
 #hud{position:fixed;inset:0;pointer-events:none}
 #camBtn{top:calc(214px + env(safe-area-inset-top,0px))}body.rampage #camBtn{display:none}
 #dash{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;display:none}
-#tl{position:absolute;top:calc(10px + env(safe-area-inset-top,0px));left:max(10px,env(safe-area-inset-left,0px));width:150px}
+#tl{pointer-events:auto;cursor:pointer;position:absolute;top:calc(10px + env(safe-area-inset-top,0px));left:max(10px,env(safe-area-inset-left,0px));width:150px}
 #tl .row{display:flex;justify-content:space-between;align-items:baseline;font-size:13px}
 #tl b{font-family:var(--display);font-size:18px;font-weight:400;font-variant-numeric:tabular-nums}
 #mini{position:absolute;top:calc(10px + env(safe-area-inset-top,0px));right:max(10px,env(safe-area-inset-right,0px));width:160px;height:160px;border-radius:14px;border:2px solid rgba(255,255,255,.18)}
@@ -134,6 +134,7 @@ body.touch #rbl .lbl{font-size:10px}
   <div id="tl" class="panel">
     <div class="row"><span class="lbl" id="lWave">WAVE</span><b id="wave">1</b></div>
     <div class="row"><span class="lbl">SCORE</span><b id="score">0</b></div>
+    <div class="row" id="fpsRow" style="display:none"><span class="lbl">SPEED</span><b id="fps" style="font-size:13px"></b></div>
     <div class="row"><span class="lbl" id="lKills">STOPPED</span><b id="kills">0</b></div>
     <div class="lbl" style="margin-top:6px" id="lDmg">TOWN DAMAGE</div>
     <div class="bar"><i id="dmgbar" style="background:var(--danger);width:0"></i></div>
@@ -212,6 +213,7 @@ body.touch #rbl .lbl{font-size:10px}
     </div>
     <h2>GRAPHICS</h2>
     <div class="diffs">
+      <button class="diff" type="button" data-q="auto"><b>AUTO</b><span>The best look your device can run smoothly.</span></button>
       <button class="diff" type="button" data-q="high"><b>FANCY</b><span>Grass, glow and sharp shadows. Best on computers.</span></button>
       <button class="diff" type="button" data-q="low"><b>FAST</b><span>Smoother on tablets and older laptops.</span></button>
     </div>
@@ -587,28 +589,38 @@ function setupComposer(){
   }catch(e){composer=null}
 }
 setupComposer();
-let quality='high';
-try{quality=localStorage.getItem('sc-quality')||(matchMedia('(pointer:coarse)').matches?'low':'high')}catch(e){quality=matchMedia('(pointer:coarse)').matches?'low':'high'}
-function applyQuality(q){
-  quality=q;try{localStorage.setItem('sc-quality',q)}catch(e){}
-  const hi=q==='high';
-  setRes();
-  grass.geometry.instanceCount=hi?GRASS_MAX:9000;
-  const sm=hi?2048:1024;if(sun.shadow.mapSize.x!==sm){sun.shadow.mapSize.set(sm,sm);if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null}}
-  document.querySelectorAll('[data-q]').forEach(b=>b.classList.toggle('sel',b.dataset.q===q));
+// Graphics: FANCY, FAST, or AUTO (the default). AUTO starts fully fancy and, if the frame rate drops, turns effects off one at a
+// time, cheapest-to-lose first (autoL 1 colour grade, 2 3D funnel, 3 half the grass and smaller shadows, 4 glow, 5 FAST), and only
+// then lowers the resolution; after 8 smooth seconds it brings them back one by one. `quality` is what is in effect ('high'/'low').
+let quality='high',qMode='auto',autoL=0,autoUp=0,autoBlock=0;const FX={grade:true,vol:true,lush:true,bloom:true};
+try{qMode=localStorage.getItem('sc-quality')||'auto'}catch(e){}
+function applyQuality(q){qMode=q;try{localStorage.setItem('sc-quality',q)}catch(e){}autoL=matchMedia('(pointer:coarse)').matches?2:0;setFx()}
+function setFx(){
+  const a=qMode==='auto';quality=qMode==='low'||(a&&autoL>=5)?'low':'high';
+  FX.grade=!a||autoL<1;FX.vol=!a||autoL<2;FX.lush=!a||autoL<3;FX.bloom=!a||autoL<4;
+  const hi=quality==='high';setRes();if(grade)grade.enabled=FX.grade;
+  grass.geometry.instanceCount=hi?(FX.lush?GRASS_MAX:GRASS_MAX*.55|0):9000;
+  const sm=hi&&FX.lush?2048:1024;if(sun.shadow.mapSize.x!==sm){sun.shadow.mapSize.set(sm,sm);if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null}}
+  document.querySelectorAll('[data-q]').forEach(b=>b.classList.toggle('sel',b.dataset.q===qMode));
 }
 addEventListener('resize',()=>{if(composer)composer.setSize(innerWidth,innerHeight)});
 // adaptive resolution: phones slow down when a big 3D funnel fills the screen, so trade pixels for frame rate
-let resScale=1,ftAvg=16,resT=0,resGood=0;
+function showFps(){if(fpsOn)$('fps').textContent=Math.round(1000/ftAvg)+' fps'+(qMode==='auto'?' · A'+autoL:'')}
+let fpsOn=false,resScale=1,ftAvg=16,resT=0,resGood=0,resBad=0;
 function setRes(){const pr=(quality==='high'?Math.min(devicePixelRatio,2):Math.min(devicePixelRatio,1.25))*resScale;
   renderer.setPixelRatio(pr);renderer.setSize(innerWidth,innerHeight);if(composer){composer.cpr0??=composer._pixelRatio;composer.setPixelRatio(composer.cpr0*resScale)}} // the composer's own ratio (1 with an MSAA target), scaled
 function adaptRes(ms,now){
   ftAvg+=(Math.min(ms,100)-ftAvg)*.1;if(now-resT<1000)return;resT=now;
   resGood=ftAvg<18.5?resGood+1:0; // 60 Hz screens never beat 16.7 ms, so "good" is anything near that
+  resBad=ftAvg>22?resBad+1:0;showFps();
+  if(qMode==='auto'){
+    if(resBad>=2&&autoL<5){autoL++;resBad=resGood=0;if(now-autoUp<6000)autoBlock=now+60000;setFx();return} // stepped up and it got slow again: stay put a minute
+    if(resGood>=8&&resScale>.99&&autoL>0&&now>autoBlock){autoL--;autoUp=now;resGood=0;setFx();return}
+    if(autoL<5&&resScale>.99)return} // effects go first; the resolution only drops once they are all off
   const s=ftAvg>22?Math.max(.5,resScale*.85):resGood>=5?Math.min(1,resScale*1.1):resScale; // below ~45 fps: drop; 5 s smooth: climb back
   if(Math.abs(s-resScale)>.01){resScale=s;resGood=0;setRes()}
 }
-function renderFrame(){if(grade){grade.uniforms.uStorm.value=game.storm;grade.uniforms.uTime.value=game.time}if(composer&&quality==='high')composer.render();else renderer.render(scene,camera)}
+function renderFrame(){if(grade){grade.uniforms.uStorm.value=game.storm;grade.uniforms.uTime.value=game.time}if(composer&&quality==='high'&&FX.bloom)composer.render();else renderer.render(scene,camera)}
 
 // ================= WORLD PROPS =================
 let worldGrp=null, props=[], solids=[], cows=[], zones=[], spinners=[], totalValue=0;
@@ -1413,7 +1425,7 @@ function updateTornadoVisual(t,dt){
   for(let i=0;i<n;i++){
     const i3=i*3;
     if(t.type[i]===0){let h=t.hh[i]+dt*t.sp[i]*.12;if(h>1)h-=1;t.hh[i]=h;const a=(t.aa[i]+=dt*t.sp[i]*(3.2-h*1.8));
-      if(h<cut||h>.92||(i%97)/97>=t.wisp||quality==='high'){p[i3+1]=-999;continue} // ropes are a clean tube, and the 3D funnel (Fancy) makes its own edges
+      if(h<cut||h>.92||(i%97)/97>=t.wisp||(quality==='high'&&FX.vol)){p[i3+1]=-999;continue} // ropes are a clean tube, and the 3D funnel (Fancy) makes its own edges
       const rad=prof(h)*t.jj[i],pw=Math.pow(h,t.bp),kk=pw*kb;p[i3]=Math.sin(T0+h*bf)*kk+t.lx*pw+Math.cos(a)*rad;p[i3+1]=h*H;p[i3+2]=Math.cos(T1+h*bz)*kk+t.lz*pw+Math.sin(a)*rad;
     }else if(t.type[i]===2){let r=t.hh[i]-dt*t.sp[i]*.2;if(r<0){r+=1;t.aa[i]=Math.random()*6.283}t.hh[i]=r;const a=(t.aa[i]+=dt*t.sp[i]*(.4+2.2*(1-r)*(1-r)));
       if(t.grow<.85||t.dying){p[i3+1]=-999;continue}
@@ -1430,7 +1442,7 @@ function updateTornadoVisual(t,dt){
   {const u=t.smat.uniforms,town=(t.x>70&&t.x<230&&t.z>-230&&t.z<-70)||(t.ate||0)>game.time;t.town+=((town?1:0)-t.town)*Math.min(1,dt*.5);
     u.uTime.value=game.time;u.uR.value=R0;u.uH.value=H;u.uShow.value=clamp((t.grow-.85)/.15,0,1)*die;u.uTown.value=t.town;u.uOut.value=t.out;
     u.uK.value=kb/(1+1.5*t.out);u.uBF.value=t.bf;u.uBP.value=t.bp;u.uLag.value.set(t.lx,t.lz);u.uAmb.value=hemi.intensity;u.uSunI.value=sun.intensity;u.uSun.value.subVectors(sun.position,sun.target.position).normalize()}
-  const vq=quality==='high';
+  const vq=quality==='high'&&FX.vol;
   for(const L of t.layers){const u=L.m.material.uniforms;
     if(L.kind==='core')L.m.visible=!!L.vol===vq; // Fancy shows the 3D funnel, Fast the shells
     if(L.vol)u.uOrigin.value.copy(t.group.position);
@@ -2552,8 +2564,8 @@ document.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{game.rSize=b.dat
 document.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{game.diff=b.dataset.d;document.querySelectorAll('[data-d]').forEach(x=>x.classList.toggle('sel',x===b))});
 document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{game.mode=b.dataset.m;document.querySelectorAll('[data-m]').forEach(x=>x.classList.toggle('sel',x===b));
   $('menu').classList.toggle('rampage',game.mode==='rampage');$('startBtn').textContent=game.mode==='rampage'?'START RAMPAGE':'START CHASING'});
-document.querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>applyQuality(b.dataset.q));applyQuality(quality);
-renderGarage();$('camBtn').onclick=toggleView;$('startBtn').onclick=startGame;$('againBtn').onclick=startGame;$('menuBtn').onclick=toMenu;$('quitBtn').onclick=toMenu;$('resumeBtn').onclick=togglePause;$('keepBtn').onclick=()=>{$('over').classList.add('hidden');game.state='play';last=performance.now();if(AU.ctx)AU.ctx.resume()};$('pauseBtn').onclick=togglePause;
+document.querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>applyQuality(b.dataset.q));applyQuality(qMode);
+renderGarage();$('camBtn').onclick=toggleView;$('tl').onclick=()=>{fpsOn=!fpsOn;$('fpsRow').style.display=fpsOn?'':'none';showFps()};$('startBtn').onclick=startGame;$('againBtn').onclick=startGame;$('menuBtn').onclick=toMenu;$('quitBtn').onclick=toMenu;$('resumeBtn').onclick=togglePause;$('keepBtn').onclick=()=>{$('over').classList.add('hidden');game.state='play';last=performance.now();if(AU.ctx)AU.ctx.resume()};$('pauseBtn').onclick=togglePause;
 
 setupMenuScene();
 requestAnimationFrame(frame);
