@@ -15,6 +15,11 @@ When the owner picks, tables or turns down an idea, move it here and add the dat
 | Rain on the camera, mud spray | Drops land on the screen, slide and blur, heavier inside the rain curtain; tyres throw mud on dirt and spray on wet roads. | Graphics | 2026-12-12 |
 | Hail | Hail bursts bounce off roads and drum on the truck roof; small dents. Rookie: no damage. Rampage: bigger tornado, bigger hail. | Fun | 2026-12-12 |
 | Muddy, dented truck | Mud builds up from driving fields, rain washes some off; debris hits leave dents, scratches, a cracked windshield. HQ washes and fixes it. | Graphics | 2026-12-12 |
+| Super tornadoes (Rampage) | What you swallow changes you for a while: gas station → fire tornado (flames up the funnel, smoke); power station → electric tornado (blue lightning zaps and pulls things in); hay → golden hay tornado. *Recommended (looks).* | Graphics + fun | 2026-12-12 |
+| Baby tornadoes (Rampage) | From EF3 a button spins off a satellite tornado that circles you for 15 s and grabs things; bigger tornadoes get 2–3. | Fun | 2026-12-12 |
+| Throw stuff (Rampage) | A button flings the last thing you swallowed (cow, tractor, rig) forward; hits knock over chasers or smash buildings for bonus points. *Recommended (play).* | Fun | 2026-12-12 |
+| Challenges and stickers (Rampage) | Three small goals per game ("Swallow 10 cows", "Tip 3 big rigs", "Flatten the school before EF4"); each earns a sticker in a menu sticker book. | Fun | 2026-12-12 |
+| Damage survey map (Rampage) | End screen map of the county with your path painted in EF colours, labelled spots and totals (trees, houses, rigs, power station), like a real damage survey. | Graphics | 2026-12-12 |
 
 ## Roadmap (agreed direction, not scheduled)
 
