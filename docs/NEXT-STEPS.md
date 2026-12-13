@@ -16,10 +16,6 @@ The ten-feature sprint picked on 2026-12-13 has shipped (see **Shipped** in [BAC
 - Lit windows: the gas station has none (its glass wasn't picked up by the mask script), the fire station barely glows, and the modern office's lit patches don't line up exactly with its window grid.
 - Garage points are saved per browser, so each device keeps its own bank.
 - The supercell's hail is white sparks and reads a bit like snow; real hail streaks and bounces would look better.
-- Dashcam: on the Ironclad the flat armoured roof runs almost to the nose, so hardly any hood shows.
-- Multi-vortex sub-funnels are pale columns; they could take the parent's darker colour and lean with its bend.
-- Fish land on the ground inside buildings' footprints (they don't land on roofs).
-- The truck can drive through the lake (it's a shallow basin): no splash yet.
 
 ## After that
 

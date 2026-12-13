@@ -41,6 +41,7 @@ Nothing right now: the 2026-12-13 sprint has shipped.
 
 | Date | What |
 |---|---|
+| 2026-12-13 | Sprint polish: the truck fords the lake with a splash and spray, fish land on roofs, multi-vortex sub-funnels darker and bending with the tornado, dashcam shows the hood on every truck (driver's side view) |
 | 2026-12-13 | Ten-feature sprint: batched poles/hay/fences and fog culling, better lightning, tornado kinds (stovepipe, rain-wrapped, multi-vortex), rival tornado, lake and waterspout with raining fish, weather probes, scout drone, dashcam view, real storm motion (SW→NE, cycling, gusts), AUTO graphics and a speed meter |
 | 2026-12-12 | Be the Tornado sprint: super tornadoes (fire, electric, hay), baby tornadoes, throw stuff, fight-back mode (Rampage step 2), your own supercell, scour marks and flattened crops (all tornadoes) |
 | 2026-12-12 | Sunbeams and a rainbow after a win; garage (paint, light bar, monster tyres, firework rack, armor); sky lighting on textured models |

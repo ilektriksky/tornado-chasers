@@ -853,6 +853,13 @@ function drawLake(){const shore=(k,col)=>{g.fillStyle=col;g.beginPath();for(let 
     const sh=new THREE.Shape();for(let i=0;i<=96;i++){const a=i/96*6.283,r=lakeR(a);sh[i?'lineTo':'moveTo'](Math.cos(a)*r,-Math.sin(a)*r)}
     lakeMesh=new THREE.Mesh(new THREE.ShapeGeometry(sh,4),wm);lakeMesh.rotation.x=-Math.PI/2;lakeMesh.receiveShadow=true}
   lakeMesh.position.set(LAKE.x,LAKE.y,LAKE.z);worldGrp.add(lakeMesh)}
+function wadeH(x,z){return Math.max(hAt(x,z),LAKE.y-.75)} // the truck fords the lake: wheels never sink more than 0.75 m
+// driving into the lake: spray off the wheels, a splash when you hit the water, and the water slows you down
+function updateWade(dt,fx,fz){const deep=Math.min(.75,LAKE.y-hAt(P.x,P.z));if(deep<=.05){P.wet=0;return}
+  const sp=Math.abs(P.speed);P.speed-=P.speed*Math.min(1,deep*.9*dt); // deeper = slower
+  if(!P.wet&&sp>4){noiseHit({dur:.6,freq:900,vol:.35});for(let i=0;i<60;i++){const a=Math.random()*6.283;spark(P.x+Math.cos(a)*2,LAKE.y+.2,P.z+Math.sin(a)*2,Math.cos(a)*rand(2,6)+fx*sp*.3,rand(4,10),Math.sin(a)*rand(2,6)+fz*sp*.3,rand(.6,1.1),.75,.85,.95,-14)}}
+  P.wet=1;const n=Math.min(10,sp*.5|0);for(let i=0;i<n;i++){const sd=Math.random()<.5?-1:1,w=rand(1,1.6);
+    spark(P.x+fz*sd*w+fx*rand(-1.5,2),LAKE.y+.1,P.z-fx*sd*w+fz*rand(-1.5,2),fz*sd*rand(2,5)-fx*sp*.15,rand(2,3+sp*.25),-fx*sd*rand(2,5)-fz*sp*.15,rand(.4,.8),.72,.82,.92,-14)}}
 function updateLake(dt){if(lakeMesh)lakeMesh.material.normalMap.offset.x+=dt*.012*(1+game.storm*3)}
 const SPOTS=[
   {key:'school',x:112,z:-40,rot:0,r:17,mk:()=>mkBlock(20,10,24,0x8a3b2c,0x4a4440),o:{kind:'school',tough:3,value:6}},
@@ -1403,8 +1410,8 @@ function makeTornado(ef,x,z,seed){
   const rr=Math.random()*6.28;
   t.layers.forEach((L,i)=>{L.m.frustumCulled=false;L.m.renderOrder=L.back?.5:L.vol?2:2+i;L.m.rotation.y=L.kind==='rain'?rr:0;if(L.kind==='rain')L.m.material.side=L.back?THREE.BackSide:THREE.FrontSide});
   t.pts.renderOrder=1;
-  t.subs=[];if(t.style==='multi'){const c=c0.uColLow.value.getHex(),hc=c0.uColHigh.value.getHex();
-    for(let i=0;i<(mega?5:Math.random()<.5?3:4);i++){const m=new THREE.Mesh(STORM_GEO,stormMat(0,{seed:s+20+i*3,bs:s+i,base:.35,flare:.55,pow:1.4,dens:1.4,spin:3.4,low:c,high:hc,wob:.6}));
+  t.subs=[];if(t.style==='multi'){const c=c0.uColLow.value.clone().multiplyScalar(.8).getHex(),hc=c0.uColHigh.value.clone().multiplyScalar(.9).getHex();
+    for(let i=0;i<(mega?5:Math.random()<.5?3:4);i++){const m=new THREE.Mesh(STORM_GEO,stormMat(0,{seed:s+20+i*3,bs:s,base:.35,flare:.55,pow:1.4,dens:1.9,spin:3.4,low:c,high:hc,wob:.6}));
       m.frustumCulled=false;m.renderOrder=2.5;t.subs.push({m,a:i*6.283/(mega?5:4)+rand(-.3,.3),sp:rand(1.1,1.7),rr:rand(.75,1.05),ph:Math.random()*6.28})}}
   t.group=new THREE.Group();t.group.add(t.pts,t.specks,...t.layers.map(L=>L.m),...t.subs.map(v=>v.m));t.group.position.set(x,0,z);scene.add(t.group);
   tornados.push(t);return t;
@@ -1457,7 +1464,8 @@ function updateTornadoVisual(t,dt){
     for(const L of t.layers)if(L.kind==='core')L.m.material.uniforms.uOpacity.value*=1-hide}
   for(const v of t.subs){const u=v.m.material.uniforms;v.a+=dt*v.sp*(2.2-t.out);const rr=R0*(t.base*v.rr)*(1+.15*Math.sin(game.time*1.7+v.ph));
     v.m.position.set(Math.cos(v.a)*rr,0,Math.sin(v.a)*rr);v.m.visible=t.grow>.9;
-    u.uTime.value=game.time;u.uGrow.value=1;u.uR.value=R0*.2*(1+.3*Math.sin(game.time*2.3+v.ph));u.uY0.value=0;u.uYH.value=H*.42;u.uK.value=0;u.uLag.value.set(0,0);
+    u.uTime.value=game.time;u.uGrow.value=1;u.uR.value=R0*.2*(1+.3*Math.sin(game.time*2.3+v.ph));u.uY0.value=0;u.uYH.value=H*.42; // lean with the parent's bend over its lowest 42%
+    const sk=Math.pow(.42,t.bp);u.uBP.value=t.bp;u.uBF.value=t.bf*.42;u.uK.value=kb/(1+1.5*t.out)*sk;u.uOut.value=t.out;u.uLag.value.set(t.lx*sk,t.lz*sk);
     u.uFlash.value=game.flash*(game.night?1.2:1);u.uLit.value=NIGHT.lit;u.uOpacity.value=die*(t.dying?.5:1)*(.7+.3*Math.sin(game.time*.9+v.ph));u.uTint.value=t.tint;u.uTintCol.value.copy(t.tintCol||TINT0)}
   t.mat.color.setRGB(1-t.tint*.2,1-t.tint*.05,1).multiplyScalar(NIGHT.lit);
   if(t.dying)t.mat.opacity=.75*die;
@@ -1936,7 +1944,7 @@ function updatePlayer(dt){
       for(let i=0;i<7;i++){const a=Math.random()*6.283;spark(P.tx+rand(-.5,.5),hAt(P.tx,P.tz)+truck.sprayY,P.tz+rand(-.5,.5),Math.cos(a)*rand(1,5)+(near.x-P.tx)*.3,rand(16,30),Math.sin(a)*rand(1,5)+(near.z-P.tz)*.3,rand(1.2,1.8),.45,.7,1,2)}
       if(near.power<=0)killTornado(near)}
   }
-  updateProbes(dt);updateDrone(dt);
+  updateProbes(dt);updateDrone(dt);updateWade(dt,fx,fz);
   // refill zones
   let inZone=false;for(const z of zones)if(Math.hypot(P.x-z.x,P.z-z.z)<z.r)inZone=true;
   if(inZone&&P.probes<3){P.probes=3;$('probeN').textContent=3}
@@ -1946,8 +1954,8 @@ function updatePlayer(dt){
   if(P.hp<=0){P.hp=0;P.wreck={t:0,y:0,vy:24,sx:rand(-5,5),sz:rand(-6,6)};toast('TRUCK WRECKED!\nTowing you back to HQ…',3,3);SFX.wreck();P.speed=0;P.px=P.pz=0}
   // model
   const lift=inCore?Math.max(0,inCore.fx*.45-v.weight)*1.2:0;
-  const gyT=hAt(P.x,P.z);truck.root.position.set(P.x,gyT+lift*(.6+.4*Math.sin(game.time*7)),P.z);
-  {const fx2=Math.sin(P.h),fz2=Math.cos(P.h),hf=hAt(P.x+fx2*2.4,P.z+fz2*2.4),hb=hAt(P.x-fx2*2.4,P.z-fz2*2.4),hl=hAt(P.x+fz2*1.2,P.z-fx2*1.2),hr=hAt(P.x-fz2*1.2,P.z+fx2*1.2);
+  const gyT=wadeH(P.x,P.z);truck.root.position.set(P.x,gyT+lift*(.6+.4*Math.sin(game.time*7)),P.z);
+  {const fx2=Math.sin(P.h),fz2=Math.cos(P.h),hf=wadeH(P.x+fx2*2.4,P.z+fz2*2.4),hb=wadeH(P.x-fx2*2.4,P.z-fz2*2.4),hl=wadeH(P.x+fz2*1.2,P.z-fx2*1.2),hr=wadeH(P.x-fz2*1.2,P.z+fx2*1.2);
    P.slopeP=lerp(P.slopeP||0,-Math.atan2(hf-hb,4.8),1-Math.exp(-10*dt));P.slopeR=lerp(P.slopeR||0,Math.atan2(hl-hr,2.4),1-Math.exp(-10*dt));}
   const roll=-P.steerVis*P.speed*.004+(inCore?Math.sin(game.time*17)*.04*inCore.fx/v.weight:0);
   truck.root.rotation.set(P.slopeP-thr*.02*Math.sign(P.speed||1)+(road?0:Math.sin(game.time*22)*.008*Math.min(1,Math.abs(P.speed)/20)),P.h,roll+P.slopeR);
@@ -1959,7 +1967,7 @@ function updatePlayer(dt){
 function updateTrailer(){
   const fx=Math.sin(P.h),fz=Math.cos(P.h);const hx=P.x+fx*truck.hitch,hz=P.z+fz*truck.hitch;
   let vx=hx-P.tx,vz=hz-P.tz;const d=Math.hypot(vx,vz)||1;vx/=d;vz/=d;P.tx=hx-vx*truck.L;P.tz=hz-vz*truck.L;
-  const gyTr=hAt(P.tx,P.tz);truck.tr.position.set(P.tx,gyTr+(P.wreck?Math.max(0,P.wreck.y*.4):0),P.tz);truck.tr.rotation.order='YXZ';truck.tr.rotation.y=Math.atan2(vx,vz);truck.tr.rotation.x=-Math.atan2(hAt(hx,hz)-gyTr,truck.L)*.8;
+  const gyTr=wadeH(P.tx,P.tz);truck.tr.position.set(P.tx,gyTr+(P.wreck?Math.max(0,P.wreck.y*.4):0),P.tz);truck.tr.rotation.order='YXZ';truck.tr.rotation.y=Math.atan2(vx,vz);truck.tr.rotation.x=-Math.atan2(wadeH(hx,hz)-gyTr,truck.L)*.8;
   for(const w of truck.trWheels)w.rotation.x+=P.speed*.016/.55;
 }
 function updateFallen(dt){for(const p of props){if(p.fallen&&p.fallT!==undefined&&p.fallT<1&&!p.inAir){p.fallT=Math.min(1,p.fallT+dt*2.2);p.obj.rotation.x=p.fallT*p.fallT*Math.PI*.47}}}
@@ -1990,10 +1998,12 @@ const dashC=$('dash'),dx2=dashC.getContext('2d'),DASH={drops:[],chips:[],hits:[]
 function toggleView(){game.view=game.view==='dash'?'chase':'dash';if(game.mode!=='rampage')toast(game.view==='dash'?'DASHCAM VIEW':'CHASE VIEW',1,1);DASH.drops.length=DASH.chips.length=0}
 function dashSpot(){const tr=truck;if(tr.dash)return tr.dash;tr.root.updateMatrixWorld(true);
   const inv=tr.root.matrixWorld.clone().invert(),bb=new THREE.Box3().setFromObject(tr.body).applyMatrix4(inv),rc=new THREE.Raycaster(),dn=new THREE.Vector3(0,-1,0).transformDirection(tr.root.matrixWorld);
-  let roof=-1e9,pts=[];for(let z=bb.max.z;z>bb.min.z;z-=.1){rc.set(tr.root.localToWorld(new THREE.Vector3(0,bb.max.y+5,z)),dn);const h=rc.intersectObject(tr.body,true)[0];
-    const y=h?tr.root.worldToLocal(h.point.clone()).y:-1e9;pts.push([z,y]);roof=Math.max(roof,y)}
+  let roof=-1e9,pts=[];for(let z=bb.max.z;z>bb.min.z;z-=.1){let y=1e9; // lowest of three rays over the driver's side, so a light or turret on the centre line doesn't count
+    for(const x of [.25,.5,.75]){rc.set(tr.root.localToWorld(new THREE.Vector3(x,bb.max.y+5,z)),dn);const h=rc.intersectObject(tr.body,true)[0];y=Math.min(y,h?tr.root.worldToLocal(h.point.clone()).y:-1e9)}
+    pts.push([z,y]);roof=Math.max(roof,y)}
   const front=pts.find(p=>p[1]>roof-.3)||[bb.max.z*.3,roof];
-  return tr.dash={eye:new THREE.Vector3(0,roof+.45,front[0]-.15),dir:new THREE.Vector3(0,roof-1.9,front[0]+20)}}
+  const ez=front[0]-1; // a step back from the windscreen so the hood shows above the dashboard
+  return tr.dash={eye:new THREE.Vector3(.5,roof+.45,ez),dir:new THREE.Vector3(.5,roof-3.2,ez+20)}}
 function dashCam(dt,near,nd){const d=dashSpot(),r=truck.root;r.updateMatrixWorld(true);
   const e=r.localToWorld(d.eye.clone()),l=r.localToWorld(d.dir.clone()),shake=(P.inCore?P.inCore.fx*.05:0)+(P.wind||0)*.04+boomShake*.5;
   camera.position.set(e.x+rand(-shake,shake),e.y+rand(-shake,shake),e.z+rand(-shake,shake));camPos.copy(camera.position);lookAt.copy(l);camera.lookAt(l);
@@ -2147,6 +2157,11 @@ function updateRival(dt){
 }
 // ---- over the lake your tornado turns into a white waterspout and scoops up fish; once you leave, they rain down wherever you go
 const FISH=[],FISH_BODY=new THREE.SphereGeometry(.4,10,6).scale(1,.42,.22),FISH_TAIL=new THREE.ConeGeometry(.22,.4,4).rotateZ(Math.PI/2).scale(1,1,.3).translate(-.5,0,0);
+const RC_DOWN=new THREE.Raycaster(),V_DOWN=new THREE.Vector3(0,-1,0);
+function roofUnder(x,z){for(const p of solids){if(!p.alive)continue;const dx=x-p.x,dz=z-p.z; // the roof a fish lands on, if any
+    if(!(p.hx?Math.abs(dx)<p.hx&&Math.abs(dz)<p.hz:Math.hypot(dx,dz)<p.r))continue;
+    RC_DOWN.set(new THREE.Vector3(x,hAt(p.x,p.z)+p.h+40,z),V_DOWN);const h=RC_DOWN.intersectObject(p.obj,true)[0];if(h)return {on:p,top:h.point.y}}
+  return {}}
 function updateSpout(dt){const t=ME,gy=hAt(t.x,t.z);
   if(lakeD(t.x,t.z)<0&&t.grow>=1){givePower('water',12);R_ST.fish=Math.min(60,R_ST.fish+dt*5);
     const Rc=coreR(t);for(let i=0;i<6;i++){const a=Math.random()*6.283,r=Rc*rand(.6,1.3);spark(t.x+Math.cos(a)*r,LAKE.y+.2,t.z+Math.sin(a)*r,-Math.sin(a)*8,rand(4,12),Math.cos(a)*8,rand(.5,1.1),.8,.9,1.05,-6)}}
@@ -2154,8 +2169,9 @@ function updateSpout(dt){const t=ME,gy=hAt(t.x,t.z);
     if(!R_ST.toldFish){R_ST.toldFish=true;toast("IT'S RAINING FISH!",2.4,3)}
     const gold=Math.random()<.3,m=new THREE.Group();m.add(new THREE.Mesh(FISH_BODY,M(gold?0xe88a2a:0xa9b8c0)),new THREE.Mesh(FISH_TAIL,M(gold?0xd8702a:0x8c9ca4)));
     const a=Math.random()*6.283,d=coreR(t)*rand(1.3,3.2);m.position.set(t.x+Math.cos(a)*d,gy+t.H*rand(.35,.6),t.z+Math.sin(a)*d);m.rotation.y=Math.random()*6.28;m.scale.setScalar(2.2);scene.add(m);
-    FISH.push({m,vy:0,spin:rand(-8,8),land:0});if(FISH.length>80){scene.remove(FISH[0].m);FISH.shift()}}
-  for(let i=FISH.length-1;i>=0;i--){const f=FISH[i],p=f.m.position,gh=hAt(p.x,p.z)+.12;
+    FISH.push({m,vy:0,spin:rand(-8,8),land:0,...roofUnder(m.position.x,m.position.z)});if(FISH.length>80){scene.remove(FISH[0].m);FISH.shift()}}
+  for(let i=FISH.length-1;i>=0;i--){const f=FISH[i],p=f.m.position;if(f.on&&!f.on.alive){f.on=null;f.top=null;f.land=0;f.vy=0} // roof gone: fall again
+    const gh=(f.top??hAt(p.x,p.z))+.12;
     if(!f.land){f.vy=Math.max(-22,f.vy-18*dt);p.y+=f.vy*dt;f.m.rotation.x+=f.spin*dt;if(p.y<=gh){f.land=1e-3;p.y=gh;f.m.rotation.set(Math.PI/2,f.m.rotation.y,0);game.score+=5}}
     else{f.land+=dt;const flop=f.land<5?Math.abs(Math.sin(f.land*9))*.25*(1-f.land/5):0;p.y=gh+flop;f.m.rotation.z=flop*2; // flip-flop!
       if(f.land>25){scene.remove(f.m);FISH.splice(i,1)}}}}
