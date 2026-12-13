@@ -7,7 +7,7 @@ What to do next, in order. Keep it short: when a step is done, delete it here an
 The owner picked all ten ideas offered on 2026-12-13 and said to carry on in the next session if this one runs out. Build in this order, one commit (pushed) per feature, and tick each off here as it ships. Graphics and realism lead; speed work is there to make room for them (see [LEARNINGS.md](LEARNINGS.md)).
 
 - [x] 1. Freeze still things, cheaper shadows: shipped as batching + fog culling (draw calls at HQ 995 → 685). Freezing matrices was measured and skipped (0.45 ms → 0.29 ms, not worth it); shadows already only cover ±70 m around you and a smaller map would look worse.
-- [ ] 2. Better lightning
+- [x] 2. Better lightning
 - [ ] 3. Tornado types (multi-vortex, rain-wrapped, stovepipe)
 - [ ] 4. Rival tornado (Be the Tornado)
 - [ ] 5. Lake and waterspout (Be the Tornado; the lake is a fixed spot, no `R()`)

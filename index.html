@@ -1689,15 +1689,47 @@ function updateNight(dt){
 }
 
 // ================= LIGHTNING =================
+// Bolts are camera-facing ribbons (a bright core with a soft glow, so bloom catches them) along a jagged channel with branches.
+// A strike flickers like real return strokes, lights the ground where it lands (fxLight), and can hit a pole (it blows) or a tree
+// (it falls). Some flashes are crawlers instead: branching lightning racing along the cloud base.
+const BOLT_VS='attribute float aW;varying vec2 vU;varying float vW;void main(){vU=uv;vW=aW;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
+  BOLT_FS='uniform float uI;varying vec2 vU;varying float vW;void main(){float x=abs(vU.x*2.0-1.0),core=1.0-smoothstep(0.0,0.1,x),glow=pow(1.0-x,3.0);gl_FragColor=vec4(mix(vec3(0.45,0.55,1.0),vec3(1.0),core)*(core*1.8+glow*0.5)*uI*vW,1.0);}';
+function boltMesh(segs){ // segs: [ax,ay,az,bx,by,bz,width,bright]
+  const pos=[],uv=[],w=[],idx=[],cam=camera.position,a=new THREE.Vector3(),b=new THREE.Vector3(),d=new THREE.Vector3(),v=new THREE.Vector3(),sd=new THREE.Vector3();
+  for(const s of segs){a.set(s[0],s[1],s[2]);b.set(s[3],s[4],s[5]);d.subVectors(b,a);v.subVectors(cam,a);sd.crossVectors(d,v).normalize().multiplyScalar(s[6]);const n=pos.length/3;
+    pos.push(a.x-sd.x,a.y-sd.y,a.z-sd.z,a.x+sd.x,a.y+sd.y,a.z+sd.z,b.x-sd.x,b.y-sd.y,b.z-sd.z,b.x+sd.x,b.y+sd.y,b.z+sd.z);uv.push(0,0,1,0,0,1,1,1);w.push(s[7],s[7],s[7],s[7]);idx.push(n,n+1,n+2,n+1,n+3,n+2)}
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setAttribute('aW',new THREE.Float32BufferAttribute(w,1));g.setIndex(idx);
+  const m=new THREE.Mesh(g,new THREE.ShaderMaterial({vertexShader:BOLT_VS,fragmentShader:BOLT_FS,uniforms:{uI:{value:1}},transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.DoubleSide,fog:false}));
+  m.frustumCulled=false;m.renderOrder=45;return m}
+// a jagged channel from (x,y,z) toward (tx,ty,tz) in steps, with side branches; pushes segments into out
+function channel(out,x,y,z,tx,ty,tz,width,bright,depth){
+  const L=Math.hypot(tx-x,ty-y,tz-z),n=Math.max(3,Math.round(L/rand(7,11)));let px=x,py=y,pz=z;
+  for(let i=1;i<=n;i++){const f=i/n,j=i<n?L*.06:0,nx=x+(tx-x)*f+rand(-j,j),ny=y+(ty-y)*f+rand(-j,j)*.5,nz=z+(tz-z)*f+rand(-j,j);
+    out.push([px,py,pz,nx,ny,nz,width*(1-f*.35),bright]);
+    if(depth<3&&i<n&&Math.random()<(depth?.28:.45)){const bl=L*rand(.18,.4)*(1-f),ba=Math.random()*6.283;
+      channel(out,nx,ny,nz,nx+Math.cos(ba)*bl*.7,ny-bl*rand(.5,.9),nz+Math.sin(ba)*bl*.7,width*.45,bright*.6,depth+1)}
+    px=nx;py=ny;pz=nz}}
+function addBolt(segs,life){const m=boltMesh(segs);scene.add(m);bolts.push({line:m,life,max:life})}
 function lightning(){
   const t=tornados.length?tornados[Math.floor(Math.random()*tornados.length)]:null;if(!t)return;
-  game.flash=1;const pts=[];let x=t.x+rand(-60,60),z=t.z+rand(-60,60),y=t.H+10;
+  game.flash=1;const top=hAt(t.x,t.z)+t.H+10;let x=t.x+rand(-60,60),z=t.z+rand(-60,60);
   if(t.player){const a=Math.random()*6.283,d=t.rw*rand(1,2.6);x=t.x+Math.cos(a)*d;z=t.z+Math.sin(a)*d}
-  while(y>0){pts.push(new THREE.Vector3(x,y,z));y-=rand(6,14);x+=rand(-5,5);z+=rand(-5,5)}pts.push(new THREE.Vector3(x,hAt(x,z),z));
-  const line=new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),new THREE.LineBasicMaterial({color:0xeef4ff}));scene.add(line);bolts.push({line,life:game.night?.3:.18});
+  const life=game.night?.42:.3,segs=[];
+  if(Math.random()<.3){ // crawler: lightning racing along the cloud base
+    const a=Math.random()*6.283,L=rand(120,240),cx=t.x+rand(-40,40),cz=t.z+rand(-40,40);
+    channel(segs,cx,top-2,cz,cx+Math.cos(a)*L,top+rand(-6,6),cz+Math.sin(a)*L,2.6,.8,0);addBolt(segs,life*1.3);game.flash=.7;
+    const d=Math.hypot(cx-P.x,cz-P.z);setTimeout(()=>SFX.thunder(clamp(.8-d/400,.12,.8)),Math.min(2500,d*4));return}
+  // cloud to ground; sometimes it picks the tallest thing nearby (a pole, lamp or tree)
+  let hit=null;if(Math.random()<.4){let best=30;for(const p of props){if(!p.alive||p.inAir||!['pole','lamp','tree'].includes(p.kind))continue;const d=Math.hypot(p.x-x,p.z-z);if(d<best){best=d;hit=p}}}
+  if(hit){x=hit.x;z=hit.z}
+  const gy=hAt(x,z),ty=gy+(hit?(hit.kind==='tree'?7:hit.h||8):0);
+  channel(segs,x+rand(-25,25),top,z+rand(-25,25),x,ty,z,3.2,1,0);addBolt(segs,life);
+  nightGlow(x,ty+2,z,0xc8d8ff,7);
   if(game.night)setTimeout(()=>{game.flash=Math.max(game.flash,.85)},110+Math.random()*140); // night bolts flicker twice
   const d=Math.hypot(x-P.x,z-P.z);setTimeout(()=>SFX.thunder(clamp(1-d/400,.15,1)),Math.min(2500,d*4));
-  if(t.player)groundStrike(x,z,t);
+  for(let i=0;i<24;i++){const a=Math.random()*6.283,v=rand(3,9);spark(x,ty+.3,z,Math.cos(a)*v,rand(2,7),Math.sin(a)*v,rand(.25,.7),.9,.95,1.4,-12)}
+  if(hit){if(hit.kind==='tree'){if(!hit.fallen){hit.fallen=true;hit.fallT=0;hit.obj.rotation.order='YXZ';hit.obj.rotation.y=Math.random()*6.28;SFX.crack()}}else if(!hit.zapped){hit.zapped=true;poleZap(hit)}}
+  if(t.player)groundStrike(x,z,t);else{g.fillStyle='rgba(30,24,18,.4)';g.beginPath();g.arc(toC(x),toC(z),Math.max(1,sC(1.8)),0,6.283);g.fill();groundDirty=true}
 }
 
 // ================= AUDIO =================
@@ -2018,8 +2050,7 @@ function updatePower(dt){const pw=R_ST.pow,t=ME;if(!pw)return;pw.t-=dt;if(pw.t<=
     for(const p of props){if(p.alive&&!p.inAir&&p.tough<=t.ef&&Math.hypot(p.x-t.x,p.z-t.z)<Rc*3.2&&Math.random()<.3){tgt=p;break}}
     const a=Math.random()*6.283,d=Rc*rand(1.2,3),tx=tgt?tgt.x:t.x+Math.cos(a)*d,tz=tgt?tgt.z:t.z+Math.sin(a)*d;
     zapLine(t.x,gy+t.H*rand(.15,.4),t.z,tx,hAt(tx,tz)+(tgt?Math.min(tgt.h||3,8):0),tz);if(tgt)capture(tgt,t,true);if(game.night)nightGlow(tx,hAt(tx,tz)+4,tz,0x9fd8ff,3)}}
-function zapLine(x0,y0,z0,x1,y1,z1){const pts=[];for(let i=0;i<=8;i++){const f=i/8,j=i&&i<8?3:0;pts.push(new THREE.Vector3(x0+(x1-x0)*f+rand(-j,j),y0+(y1-y0)*f+rand(-j,j),z0+(z1-z0)*f+rand(-j,j)))}
-  const line=new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),new THREE.LineBasicMaterial({color:0x9fd8ff}));scene.add(line);bolts.push({line,life:.15});
+function zapLine(x0,y0,z0,x1,y1,z1){const segs=[];channel(segs,x0,y0,z0,x1,y1,z1,1.4,.9,1);addBolt(segs,.2);
   for(let i=0;i<12;i++)spark(x1,y1,z1,rand(-6,6),rand(0,6),rand(-6,6),rand(.2,.5),.6,.85,1.6,-8)}
 // a bolt from your own storm hitting the ground: sparks, a scorch, and it can zap something you're big enough for
 function groundStrike(x,z,t){const y=hAt(x,z);for(let i=0;i<30;i++){const a=Math.random()*6.283,v=rand(3,10);spark(x,y+.5,z,Math.cos(a)*v,rand(2,8),Math.sin(a)*v,rand(.3,.8),.9,.95,1.4,-12)}
@@ -2227,7 +2258,8 @@ function commonUpdate(dt,live){
   game.flash=Math.max(0,game.flash-dt*5);hemi.intensity=game.night?.13+game.flash*1.5:.8-game.storm*.35+game.flash*2;
   if(!game.night){sun.intensity+=CLEAR.k*.45;hemi.intensity+=CLEAR.k*.15}updateEnv();
   if(game.score>GAR.seen)GAR.bank+=game.score-GAR.seen;GAR.seen=game.score;
-  for(let i=bolts.length-1;i>=0;i--){bolts[i].life-=dt;if(bolts[i].life<=0){scene.remove(bolts[i].line);bolts[i].line.geometry.dispose();bolts.splice(i,1)}}
+  for(let i=bolts.length-1;i>=0;i--){const b=bolts[i];b.life-=dt;if(b.max){const k=1-b.life/b.max;b.line.material.uniforms.uI.value=(k<.25?1:k<.4?.25:k<.6?.9:.35)*(1-k*.6)} // return strokes
+    if(b.life<=0){scene.remove(b.line);b.line.geometry.dispose();b.line.material.dispose();bolts.splice(i,1)}}
   groundTimer-=dt;if(groundDirty&&groundTimer<=0){groundTex.needsUpdate=true;groundDirty=false;groundTimer=.3;if(flatDirty){flatTex.needsUpdate=true;flatDirty=false}}
 }
 function playUpdate(dt){
