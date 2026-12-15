@@ -27,6 +27,7 @@ Rules that describe how the game works belong in [CLAUDE.md](../CLAUDE.md); this
 - **Storm layers don't write depth**, so `renderOrder` decides what covers what. The rain curtain is split into a far and near wall so rain behind a tornado never paints over it.
 
 - **A `rep()` anchor can match twice on one line** (the menu handlers repeat `querySelectorAll('[data-s]')` inside themselves). Use a longer anchor; the patch helper asserts the count, so nothing is half-applied.
+- Raymarching inside a mesh only works for rays that hit one of its faces. `STORM_GEO` is an open tube (no caps), so from above, rays that go out through the open bottom draw nothing. The debris cloud uses a capped cylinder and works out the exit point itself. Also: `PointsMaterial` has one size for all its points, so puffs that need to be much bigger (scud) get their own Points.
 
 ## World and gameplay
 
