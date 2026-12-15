@@ -407,9 +407,9 @@ clouds.rotation.x=Math.PI/2; clouds.position.y=175;
 
 const NOISE_SKY=`float hash3(vec3 p){p=fract(p*0.3183099+.1);p*=17.0;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}float vnoise(vec3 x){vec3 i=floor(x);vec3 f=fract(x);f=f*f*(3.0-2.0*f);return mix(mix(mix(hash3(i),hash3(i+vec3(1,0,0)),f.x),mix(hash3(i+vec3(0,1,0)),hash3(i+vec3(1,1,0)),f.x),f.y),mix(mix(hash3(i+vec3(0,0,1)),hash3(i+vec3(1,0,1)),f.x),mix(hash3(i+vec3(0,1,1)),hash3(i+vec3(1,1,1)),f.x),f.y),f.z);}float fbm(vec3 p){float v=0.,a=.5;for(int i=0;i<5;i++){v+=a*vnoise(p);p=p*2.07+vec3(1.7,9.2,3.1);a*=.5;}return v;}`;
 // sky dome: dark storm overhead, pale band low on the horizon
-const skyMat=new THREE.ShaderMaterial({uniforms:{uTime:{value:0},uTop:{value:new THREE.Color(0x5d6873)},uHor:{value:new THREE.Color(0xa3adb5)},uGlow:{value:new THREE.Color(0xcfc7a8)},uStorm:{value:0},uFlash:{value:0},uNight:{value:0},uSky:{value:null},uHasSky:{value:0}},
+const skyMat=new THREE.ShaderMaterial({uniforms:{uTime:{value:0},uTop:{value:new THREE.Color(0x5d6873)},uHor:{value:new THREE.Color(0xa3adb5)},uGlow:{value:new THREE.Color(0xcfc7a8)},uSlot:{value:new THREE.Vector3()},uStorm:{value:0},uFlash:{value:0},uNight:{value:0},uSky:{value:null},uHasSky:{value:0}},
   vertexShader:'varying vec3 vD;void main(){vD=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
-  fragmentShader:'uniform vec3 uTop,uHor,uGlow;uniform float uStorm,uFlash,uTime,uHasSky,uNight;uniform sampler2D uSky;varying vec3 vD;'+NOISE_SKY+'void main(){float y=vD.y;vec3 c=mix(uHor,uTop,smoothstep(-0.02,0.45,y));if(uHasSky>0.5){vec3 p=texture2D(uSky,vec2(atan(vD.z,vD.x)/6.2832+0.5+uTime*0.0015,asin(clamp(y,-1.0,1.0))/3.14159+0.5)).rgb;c=mix(c,p*(1.0-0.5*uStorm)*mix(vec3(1.0),vec3(0.92,1.0,0.95),uStorm),smoothstep(0.0,0.1,y));}else if(y>0.0){vec2 q=vD.xz/(y+0.12)*1.6+vec2(uTime*0.015,uTime*0.008);float n=fbm(vec3(q,uTime*0.01));float m=smoothstep(0.0,0.25,y);c=mix(c,c*(0.55+0.7*n),m*0.8);}float gap=smoothstep(-0.04,0.0,y)*(1.0-smoothstep(0.02,0.17,y));c=mix(c,uGlow*(1.05-uStorm*0.1),gap*(0.75-0.4*uHasSky));c+=uGlow*0.14*exp(-abs(y-0.015)*30.0);c*=1.0-0.93*uNight;c+=uFlash*mix(vec3(0.5),vec3(0.42,0.45,0.6),uNight);gl_FragColor=vec4(c,1.0);}',
+  fragmentShader:'uniform vec3 uTop,uHor,uGlow,uSlot;uniform float uStorm,uFlash,uTime,uHasSky,uNight;uniform sampler2D uSky;varying vec3 vD;'+NOISE_SKY+'void main(){float y=vD.y;vec3 c=mix(uHor,uTop,smoothstep(-0.02,0.45,y));if(uHasSky>0.5){vec3 p=texture2D(uSky,vec2(atan(vD.z,vD.x)/6.2832+0.5+uTime*0.0015,asin(clamp(y,-1.0,1.0))/3.14159+0.5)).rgb;c=mix(c,p*(1.0-0.5*uStorm)*mix(vec3(1.0),vec3(0.92,1.0,0.95),uStorm),smoothstep(0.0,0.1,y));}else if(y>0.0){vec2 q=vD.xz/(y+0.12)*1.6+vec2(uTime*0.015,uTime*0.008);float n=fbm(vec3(q,uTime*0.01));float m=smoothstep(0.0,0.25,y);c=mix(c,c*(0.55+0.7*n),m*0.8);}float gap=smoothstep(-0.04,0.0,y)*(1.0-smoothstep(0.02,0.17,y));c=mix(c,uGlow*(1.05-uStorm*0.1),gap*(0.75-0.4*uHasSky));c+=uGlow*0.14*exp(-abs(y-0.015)*30.0);if(uSlot.z>0.0){float sn=vnoise(vec3(vD.xz*7.0,y*9.0+uTime*0.04)),w=mix(0.93,0.992,smoothstep(0.0,0.3,y));float sl=smoothstep(w,w+0.025,dot(normalize(vD.xz+1e-5),uSlot.xy)+(sn-0.5)*0.03)*smoothstep(0.0,0.05,y)*(1.0-smoothstep(0.1,0.32,y+(sn-0.5)*0.12));c=mix(c,uGlow*1.1,sl*uSlot.z*0.5);}c*=1.0-0.93*uNight;c+=uFlash*mix(vec3(0.5),vec3(0.42,0.45,0.6),uNight);gl_FragColor=vec4(c,1.0);}',
   side:THREE.BackSide,depthWrite:false,fog:false});
 // photo sky (Poly Haven "Overcast Soil (Pure Sky)", CC0); the drawn sky stays if it can't load (e.g. file://)
 // ---- Sky lighting: an environment map made from the photo sky over a dark ground gives the textured (PBR) models soft light from above,
@@ -1209,7 +1209,7 @@ void main(){
   float stri=vnoise(vec3(cos(aa+h*5.0)*5.0,sin(aa+h*5.0)*5.0,h*1.5+uSeed));
   float alpha; vec3 col;
   float lit=0.4+0.75*max(0.0,dot(vN,normalize(vec3(uLight.x,0.0,uLight.z))));
-  float back=max(0.0,dot(-V,uLight)); // looking toward the sun: silver edges, dark middle
+  float mh=dot(normalize(-V.xz+1e-5),normalize(uLight.xz)),back=max(0.0,mh),fl=max(0.0,-mh); // looking toward the sun: silver edges, dark middle
   float rim=pow(1.0-facing,2.0)*back;
   if(uKind<0.5){
     float dens=smoothstep(0.22,0.72,n*0.85+stri*0.3);
@@ -1219,10 +1219,12 @@ void main(){
     if(uOut>0.4){float m=(uOut-0.4)*1.25;alpha*=smoothstep(m-0.1,m+0.1,vnoise(vec3(h*7.0,uSeed,uTime*0.2)));} // rope-out: twists first, then breaks into pieces
     alpha*=smoothstep(1.0-uGrow-0.04,1.0-uGrow+0.04,h);
     col=mix(uColLow,uColHigh,smoothstep(0.0,0.45,h))*(0.7+0.6*n)*lit*(1.0-0.35*back*facing)+uColHigh*rim*1.1;
+    col=mix(col,col*1.45+0.06,fl*0.5*smoothstep(0.1,0.3,dot(uColHigh,vec3(0.33)))); // lit from behind you
   } else if(uKind<1.5){
     float dens=smoothstep(0.3,0.65,n);
     alpha=dens*smoothstep(n*0.5,n*0.5+0.3,h)*(1.0-smoothstep(0.55,1.0,h))*mix(0.25,1.0,pow(facing,1.5))*smoothstep(0.0,0.45,facing)*uDens; // no hard outline against the photo sky
-    col=uColHigh*(0.6+0.5*n)*lit+uColHigh*rim*0.6;
+    float sw=0.5+0.5*sin(aa*3.0+h*7.0+n*3.0); alpha*=0.65+0.6*sw; // bands that show it turning
+    col=uColHigh*(0.6+0.5*n)*(0.8+0.35*sw)*lit+uColHigh*rim*0.6;
   } else if(uKind<2.5){
     float s=vnoise(vec3(a*38.0,vWP.y*0.06+uTime*2.5,uSeed));
     float sheet=smoothstep(0.35,0.75,fbm(vec3(a*3.0,vWP.y*0.01,uTime*0.1+uSeed)));
@@ -1253,6 +1255,8 @@ float dens(vec3 p,bool hi){
   vec3 np=vec3(q*2.2,p.y/(uR*0.6)-uTime*1.3+uSeed); // and climb
   float n=hi?fbm(np):vnoise(np);
   float a=(1.0-smoothstep(0.3,1.0,d+(n-0.5)*1.1))*(0.25+1.5*n);
+  a*=0.8+0.3*sin(atan(q.y,q.x)*2.0+p.y/(uR*0.4)-uTime*5.0)*smoothstep(0.35,0.9,d); // spiral bands racing up the surface
+  a+=smoothstep(1.02,1.15,d)*(1.0-smoothstep(1.22,1.42,d))*smoothstep(0.45,0.75,vnoise(vec3(h*2.5,uTime*0.12,uSeed+4.0)))*0.22*(0.5+n); // a thin sheath that comes and goes
   a*=smoothstep(0.0,0.04+0.1*n,h)*(1.0-smoothstep(0.9,1.0,h));
   a*=smoothstep(1.0-uGrow-0.04,1.0-uGrow+0.04,h);
   if(uOut>0.4){float m=(uOut-0.4)*1.25;a*=smoothstep(m-0.1,m+0.1,vnoise(vec3(h*7.0,uSeed,uTime*0.2)));}
@@ -1268,7 +1272,8 @@ void main(){
   float t0=outside?tf:max(0.0,tf-L), t1=outside?tf+L:tf;
   float st=(t1-t0)/float(STEPS);
   float tt=t0+st*fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453); // dither hides banding
-  float mu=dot(rd,uLight), ph=0.5+1.5*pow(max(mu,0.0),6.0); // glows when you look toward the sun through it
+  float mh=dot(normalize(rd.xz+1e-5),normalize(uLight.xz)),fl=max(-mh,0.0),bl=max(mh,0.0); // sun behind you: bright; ahead: dark silhouette, glowing edge
+  vec3 SUNC=vec3(1.0,0.95,0.86);
   float T=1.0; vec3 acc=vec3(0.0);
   for(int i=0;i<STEPS;i++){
     vec3 p=ro+rd*tt; float d=dens(p,true);
@@ -1277,7 +1282,8 @@ void main(){
       float sh=exp(-2.6*dens(p+uLight*r*0.8,false)); // self-shadow: one look toward the sun
       vec3 alb=mix(uColLow,uColHigh,smoothstep(0.0,0.45,h));
       float dd=length((p.xz-bendXZ(h,uTime)))/r; // outer parts get more sky light
-      vec3 c=alb*(0.3+0.5*dd+1.5*sh*ph);
+      vec3 la=mix(alb,SUNC*0.85,0.45*fl*smoothstep(0.1,0.3,dot(alb,vec3(0.33)))); // pale funnels go white in sunlight; the black EF10 stays dark
+      vec3 c=alb*(0.3+0.5*dd)*(1.0-0.35*bl)+la*sh*(0.55+1.2*fl)+SUNC*sh*pow(bl,4.0)*dd*dd*1.1;
       float a=1.0-exp(-d*st/(r*0.7));
       acc+=T*a*c; T*=1.0-a; if(T<0.02)break;
     }
@@ -1288,6 +1294,55 @@ void main(){
   gl_FragColor=vec4(col,clamp(A*uOpacity,0.0,1.0));
   #include <fog_fragment>
 }`;
+// ---- 3D debris cloud (Fancy): a low, churning cloud at the base, raymarched inside a capped cylinder (so it also works from above).
+// Densest at the bottom; its colour follows the ground (fields, town, lake spray) and it swells after a building is wrecked.
+const DEBRIS_VERT=`varying vec3 vWP;
+#include <fog_pars_vertex>
+void main(){vec4 wp=modelMatrix*vec4(position,1.0);vWP=wp.xyz;vec4 mvPosition=viewMatrix*wp;gl_Position=projectionMatrix*mvPosition;
+#include <fog_vertex>
+}`;
+const DEBRIS_FRAG=`
+uniform float uTime,uSeed,uR,uRb,uHb,uDens,uOpacity,uLit,uFlash,uTint,uSpin;uniform vec3 uLight,uColLow,uColHigh,uOrigin,uTintCol;
+varying vec3 vWP;
+${NOISE_GLSL}
+#include <fog_pars_fragment>
+float dens(vec3 p,bool hi){
+  float h=p.y/uHb; if(h<0.0||h>1.0)return 0.0;
+  float r=uRb*(1.0-0.42*h); vec2 q=p.xz/r; float d=length(q); if(d>1.0)return 0.0;
+  float th=uTime*uSpin*(1.6-h)+d*2.5; float c=cos(th),s=sin(th); q=vec2(c*q.x-s*q.y,s*q.x+c*q.y); // churns faster near the ground
+  vec3 np=vec3(q*2.2,p.y/(uR*0.55)-uTime*0.5+uSeed);
+  float n=hi?fbm(np):vnoise(np);
+  return (1.0-smoothstep(0.25,0.95,d+(n-0.5)*1.5))*(1.0-smoothstep(0.1,0.9,h+(n-0.5)*1.2))*(0.05+2.6*n*n)*(1.3-h)*uDens; // lumpy, billowing edges
+}
+void main(){
+  vec3 ro=cameraPosition-uOrigin,pe=vWP-uOrigin,rd=pe-ro; float tf=length(rd); rd/=tf;
+  bool inside=ro.y>0.0&&ro.y<uHb&&length(ro.xz)<uRb;
+  if(inside==gl_FrontFacing)discard; // outside: march in from the front faces; inside: from the camera to the back faces
+  float a2=dot(rd.xz,rd.xz),b=dot(ro.xz,rd.xz),c2=dot(ro.xz,ro.xz)-uRb*uRb;
+  float tx=min((-b+sqrt(max(b*b-a2*c2,0.0)))/max(a2,1e-5),rd.y>0.0?(uHb-ro.y)/rd.y:rd.y<0.0?-ro.y/rd.y:1e9);
+  float t0=inside?0.0:tf,t1=inside?tf:max(tf,tx);
+  float st=(t1-t0)/float(STEPS),tt=t0+st*fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453);
+  float mh=dot(normalize(rd.xz+1e-5),normalize(uLight.xz)),fl=max(-mh,0.0),bl=max(mh,0.0);
+  float T=1.0; vec3 acc=vec3(0.0);
+  for(int i=0;i<STEPS;i++){
+    vec3 p=ro+rd*tt; float d=dens(p,true);
+    if(d>0.01){float h=p.y/uHb;
+      float sh=exp(-2.2*dens(p+uLight*uR*0.5,false));
+      vec3 alb=mix(uColLow,uColHigh,smoothstep(0.0,0.7,h));
+      vec3 c=alb*((0.3+0.45*h)*(1.0-0.3*bl)+sh*(0.5+0.9*fl)+sh*pow(bl,4.0)*0.6);
+      float a=1.0-exp(-d*st/(uR*0.6));
+      acc+=T*a*c; T*=1.0-a; if(T<0.02)break;}
+    tt+=st;}
+  float A=1.0-T; vec3 col=acc/max(A,1e-3);
+  col=mix(col*uLit,uTintCol,uTint*0.4)+uFlash*0.3;
+  gl_FragColor=vec4(col,clamp(A*uOpacity,0.0,1.0));
+  #include <fog_fragment>
+}`;
+const DEBRIS_GEO=new THREE.CylinderGeometry(1,1,1,24,1,false).translate(0,.5,0);
+const DBR={low:[new THREE.Color(0x3e3226),new THREE.Color(0x37373a),new THREE.Color(0x7d8a94)],high:[new THREE.Color(0x8b7862),new THREE.Color(0x8c8c8e),new THREE.Color(0xd6dde2)]}; // field, town, lake
+function debrisMat(seed){return new THREE.ShaderMaterial({uniforms:THREE.UniformsUtils.merge([THREE.UniformsLib.fog,{uTime:{value:0},uSeed:{value:seed},uR:{value:1},uRb:{value:1},uHb:{value:1},uDens:{value:1},uOpacity:{value:0},uLit:{value:1},
+    uFlash:{value:0},uTint:{value:0},uSpin:{value:1.1},uLight:{value:SUN_DIR},uColLow:{value:new THREE.Color()},uColHigh:{value:new THREE.Color()},uOrigin:{value:new THREE.Vector3()},uTintCol:{value:TINT0.clone()}}]),
+  vertexShader:DEBRIS_VERT,fragmentShader:DEBRIS_FRAG,defines:{STEPS:matchMedia('(pointer:coarse)').matches?16:24},transparent:true,depthWrite:false,side:THREE.DoubleSide,fog:true})}
 const STORM_GEO=(()=>{const g=new THREE.CylinderGeometry(1,1,1,72,48,true);g.translate(0,.5,0);return g})();
 const RAIN_GEO=(()=>{const g=new THREE.CylinderGeometry(1,1,1,48,8,true,0,Math.PI*1.4);g.translate(0,.5,0);return g})();
 const SUN_DIR=new THREE.Vector3(60,100,40).normalize(),TINT0=new THREE.Color(.54,.645,.75); // scan glow; super tornadoes set t.tintCol
@@ -1303,7 +1358,7 @@ function stormMat(kind,o){
 // dust puffs: Kenney's CC0 "Smoke Particles" (4 puffs in textures/puffs.png); each particle picks one and a spin.
 // Until it loads (or from file://) the soft round puffTex is used.
 const DUST={tex:puffTex,u:{value:0}};
-new THREE.TextureLoader().load('textures/puffs.png',tx=>{DUST.tex=tx;DUST.u.value=1;for(const t of tornados)t.mat.map=tx});
+new THREE.TextureLoader().load('textures/puffs.png',tx=>{DUST.tex=tx;DUST.u.value=1;for(const t of tornados){t.mat.map=tx;t.scud.material.map=tx}});
 function dustMat(size){
   const m=new THREE.PointsMaterial({size,map:DUST.tex,vertexColors:true,transparent:true,opacity:.75,depthWrite:false});
   m.onBeforeCompile=sh=>{sh.uniforms.uAtlas=DUST.u;
@@ -1393,12 +1448,16 @@ function makeTornado(ef,x,z,seed){
   t.mat=dustMat(4.5+ef*.8);
   t.pts=new THREE.Points(geo,t.mat);t.pts.frustumCulled=false;t.geo=geo;t.pos=pos;
   makeSwarm(t,ef); // flying debris bits
+  {const m=84,sp=new Float32Array(m*3),sc=new Float32Array(m*3),spf=new Float32Array(m);t.sq=[]; // scud: 14 ragged clumps of 6 big grey puffs
+    for(let i=0;i<m;i++){const g=rand(.27,.37);sc.set([g,g*.98,g*.97],i*3);spf[i]=Math.floor(Math.random()*4)+Math.random();t.sq.push([Math.floor(i/6),Math.random()*6.283,Math.random(),Math.random()*.6])}
+    const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(sp,3));g.setAttribute('color',new THREE.BufferAttribute(sc,3));g.setAttribute('pf',new THREE.BufferAttribute(spf,1));
+    const mt=dustMat(14+ef*3);mt.opacity=.6;t.scud=new THREE.Points(g,mt);t.scud.frustumCulled=false;t.scud.renderOrder=1.5}
   // shader layers
   const s=t.seed,sh={flare:t.flare,pow:t.pow,bf:t.bf,bp:t.bp,bs:s};
   t.layers=[
     {m:new THREE.Mesh(STORM_GEO,stormMat(0,{...sh,seed:s,base:t.base,dens:t.rope?1.6:1.0,spin:2.6,low:t.mega?0x1a1816:t.rope?(ef===1?0x857a6e:0x473d34):0x40362d,high:t.mega?0x2b2d31:t.rope?(ef===1?0xe2e6ea:0x4c5259):0x5d636b,wob:t.rope?.5:1})),kind:'core',rs:.82},
     {m:new THREE.Mesh(STORM_GEO,stormMat(0,{...sh,seed:s+7,base:t.base,dens:t.rope?.3:.55,spin:2.0,low:t.mega?0x24211e:0x5a4c3e,high:t.mega?0x3a3d42:0x7d838a,wob:t.rope?.8:1.6})),kind:'core',rs:t.rope?1.35:1.12},
-    {m:new THREE.Mesh(STORM_GEO,stormMat(1,{...sh,seed:s+3,dens:.95,spin:.55,high:0x3e444c})),kind:'wall'},
+    {m:new THREE.Mesh(STORM_GEO,stormMat(1,{...sh,seed:s+3,dens:.95,spin:.9,high:0x3e444c})),kind:'wall'},
     {m:new THREE.Mesh(STORM_GEO,stormMat(3,{...sh,seed:s+5,dens:.95,spin:.12,high:0x343a41,wob:.4})),kind:'base'},
     {m:new THREE.Mesh(RAIN_GEO,stormMat(2,{...sh,seed:s+9,dens:t.rope?.35:t.style==='rain'?1.7:.8,high:0x7a838c,wob:.2})),kind:'rain'},
     {m:new THREE.Mesh(RAIN_GEO,stormMat(2,{...sh,seed:s+9,dens:t.rope?.35:t.style==='rain'?1.7:.8,high:0x7a838c,wob:.2})),kind:'rain',back:true},
@@ -1413,10 +1472,11 @@ function makeTornado(ef,x,z,seed){
   t.subs=[];if(t.style==='multi'){const c=c0.uColLow.value.clone().multiplyScalar(.8).getHex(),hc=c0.uColHigh.value.clone().multiplyScalar(.9).getHex();
     for(let i=0;i<(mega?5:Math.random()<.5?3:4);i++){const m=new THREE.Mesh(STORM_GEO,stormMat(0,{seed:s+20+i*3,bs:s,base:.35,flare:.55,pow:1.4,dens:1.9,spin:3.4,low:c,high:hc,wob:.6}));
       m.frustumCulled=false;m.renderOrder=2.5;t.subs.push({m,a:i*6.283/(mega?5:4)+rand(-.3,.3),sp:rand(1.1,1.7),rr:rand(.75,1.05),ph:Math.random()*6.28})}}
-  t.group=new THREE.Group();t.group.add(t.pts,t.specks,...t.layers.map(L=>L.m),...t.subs.map(v=>v.m));t.group.position.set(x,0,z);scene.add(t.group);
+  t.dbr=new THREE.Mesh(DEBRIS_GEO,debrisMat(s+11));t.dbr.frustumCulled=false;t.dbr.renderOrder=2.2;t.wet=0;
+  t.group=new THREE.Group();t.group.add(t.pts,t.specks,t.dbr,t.scud,...t.layers.map(L=>L.m),...t.subs.map(v=>v.m));t.group.position.set(x,0,z);scene.add(t.group);
   tornados.push(t);return t;
 }
-function disposeTornado(t){scene.remove(t.group);t.geo.dispose();t.mat.dispose();t.sgeo.dispose();t.smat.dispose();for(const L of t.layers)L.m.material.dispose();for(const v of t.subs)v.m.material.dispose()}
+function disposeTornado(t){scene.remove(t.group);t.geo.dispose();t.mat.dispose();t.sgeo.dispose();t.smat.dispose();for(const L of t.layers)L.m.material.dispose();for(const v of t.subs)v.m.material.dispose();t.dbr.material.dispose();t.scud.geometry.dispose();t.scud.material.dispose()}
 function bendAt(t,h){const o=t.out||0,pw=Math.pow(h,t.bp),k=pw*t.r*t.bk*t.scale*(1+1.5*o),f=t.bf*(1+o);return [Math.sin(game.time*.55+t.seed+h*f)*k+t.lx*pw,Math.cos(game.time*.45+t.seed*1.3+h*f*.833)*k+t.lz*pw]} // keep in step with STORM_VERT
 function coreR(t){return t.r*t.scale*Math.max(t.grow,.001)}
 function updateTornadoVisual(t,dt){
@@ -1428,7 +1488,7 @@ function updateTornadoVisual(t,dt){
     const e=1-Math.exp(-1.2*dt);t.lx+=(ax-t.lx)*e;t.lz+=(az-t.lz)*e}
   t.px=t.x;t.pz=t.z;
   const prof=h=>R0*(t.base+t.flare*Math.pow(h,t.pow)),bf=t.bf*(1+t.out),bz=bf*.833;
-  const p=t.pos,n=t.n,cut=1-t.grow;
+  const p=t.pos,n=t.n,cut=1-t.grow,vq=quality==='high'&&FX.vol,wx=Math.sin(T0+bf)*kb+t.lx,wz=Math.cos(T1+bz)*kb+t.lz;
   for(let i=0;i<n;i++){
     const i3=i*3;
     if(t.type[i]===0){let h=t.hh[i]+dt*t.sp[i]*.12;if(h>1)h-=1;t.hh[i]=h;const a=(t.aa[i]+=dt*t.sp[i]*(3.2-h*1.8));
@@ -1442,21 +1502,27 @@ function updateTornadoVisual(t,dt){
       const ca=game.time*1.3+k*1.571+t.seed-h*.8,cr=R0*(1.15+.3*Math.sin(game.time*.7+k*2)),rad=R0*.35*(.35+h); // low, wide swirls that trail round the base
       p[i3]=Math.cos(ca)*cr+Math.cos(a)*rad;p[i3+1]=.5+h*R0*.7;p[i3+2]=Math.sin(ca)*cr+Math.sin(a)*rad;
     }else{let h=t.hh[i]+dt*t.sp[i]*.03;if(h>.16)h-=.16;t.hh[i]=h;const a=(t.aa[i]+=dt*t.sp[i]*(2.6-h*4));
-      if(t.grow<.85||(t.dying&&t.dieT>1.4)){p[i3+1]=-999;continue}
+      if(t.grow<.85||(t.dying&&t.dieT>1.4)||(vq&&i%4)){p[i3+1]=-999;continue} // the 3D debris cloud takes over on Fancy; a few puffs stay for soft edges
       const rad=R0*t.jj[i]*(.75+h*5)*t.dust;p[i3]=Math.cos(a)*rad;p[i3+1]=h*H*.55+1;p[i3+2]=Math.sin(a)*rad}
   }
   t.geo.attributes.position.needsUpdate=true;
+  {const q=t.scud.geometry.attributes.position,sp=q.array; // scud: ragged clumps pulled into the wall cloud (k<9) or flowing in along the tail cloud
+    for(let i=0;i<t.sq.length;i++){const [k,a0,r0,th]=t.sq[i],f=(game.time*.03*(1+(k%3)*.25)+k*.618)%1,g=f<.12?f/.12:f>.88?(1-f)/.12:1,i3=i*3;
+      if(t.grow<.85||t.dying||t.player||th>g*.6){sp[i3+1]=-999;continue} // clumps build and dissolve a puff at a time (none on your own tornado: you look down on it)
+      let x,y,z;if(k<9){const a=k*2.4+t.seed+f*2.4,r=t.rw*(6-4.6*f);x=Math.cos(a)*r;z=Math.sin(a)*r;y=H-38+f*20}
+      else{x=(k-11)*t.rw*.35;z=t.rw*(9-7.5*f);y=H-28+f*8} // the tail cloud reaches north
+      const o=r0*t.rw*.7;sp[i3]=wx+x+Math.cos(a0)*o;sp[i3+1]=y+(r0-.5)*5;sp[i3+2]=wz+z+Math.sin(a0)*o}
+    q.needsUpdate=true;t.scud.material.color.setScalar(NIGHT.lit)}
   {const u=t.smat.uniforms,town=(t.x>70&&t.x<230&&t.z>-230&&t.z<-70)||(t.ate||0)>game.time;t.town+=((town?1:0)-t.town)*Math.min(1,dt*.5);
     u.uTime.value=game.time;u.uR.value=R0;u.uH.value=H;u.uShow.value=clamp((t.grow-.85)/.15,0,1)*die;u.uTown.value=t.town;u.uOut.value=t.out;
     u.uK.value=kb/(1+1.5*t.out);u.uBF.value=t.bf;u.uBP.value=t.bp;u.uLag.value.set(t.lx,t.lz);u.uAmb.value=hemi.intensity;u.uSunI.value=sun.intensity;u.uSun.value.subVectors(sun.position,sun.target.position).normalize()}
-  const vq=quality==='high'&&FX.vol;
   for(const L of t.layers){const u=L.m.material.uniforms;
     if(L.kind==='core')L.m.visible=!!L.vol===vq; // Fancy shows the 3D funnel, Fast the shells
     if(L.vol)u.uOrigin.value.copy(t.group.position);
     u.uTime.value=game.time;u.uGrow.value=t.grow;u.uK.value=kb/(1+1.5*t.out);u.uBase.value=t.base;u.uFlare.value=t.flare;u.uPow.value=t.pow;u.uBF.value=t.bf;u.uBP.value=t.bp;u.uOut.value=t.out;u.uLag.value.set(t.lx,t.lz);u.uTint.value=t.tint;u.uTintCol.value.copy(t.tintCol||TINT0);u.uFlash.value=game.flash*(game.night?1.2:1);u.uLit.value=NIGHT.lit;u.uOpacity.value=L.kind==='core'?die:Math.max(die,.0)*(t.dying?die:1);
     if(t.player&&L.kind!=='core')u.uOpacity.value*=.35; // your own tornado: thin out the cloud layers so you can see ahead
     if(L.kind==='core'){u.uR.value=R0*L.rs;u.uY0.value=0;u.uYH.value=H+4}
-    else if(L.kind==='wall'){u.uR.value=t.rw;u.uY0.value=H-24;u.uYH.value=28;u.uOpacity.value=Math.min(1,t.age/3)*die}
+    else if(L.kind==='wall'){const br=.5+.5*Math.sin(game.time*.35+t.seed);u.uR.value=t.rw*(.96+.1*br);u.uY0.value=H-24-4*br;u.uYH.value=28;u.uOpacity.value=Math.min(1,t.age/3)*die} // breathes: swells and lowers
     else if(L.kind==='base'){u.uR.value=t.rw;u.uY0.value=H+6;u.uOpacity.value=Math.min(1,t.age/3)*die}
     else{u.uR.value=t.rw;u.uY0.value=0;u.uYH.value=H+8;u.uOpacity.value=Math.min(1,t.age/5)*die}
   }
@@ -1467,10 +1533,23 @@ function updateTornadoVisual(t,dt){
     u.uTime.value=game.time;u.uGrow.value=1;u.uR.value=R0*.2*(1+.3*Math.sin(game.time*2.3+v.ph));u.uY0.value=0;u.uYH.value=H*.42; // lean with the parent's bend over its lowest 42%
     const sk=Math.pow(.42,t.bp);u.uBP.value=t.bp;u.uBF.value=t.bf*.42;u.uK.value=kb/(1+1.5*t.out)*sk;u.uOut.value=t.out;u.uLag.value.set(t.lx*sk,t.lz*sk);
     u.uFlash.value=game.flash*(game.night?1.2:1);u.uLit.value=NIGHT.lit;u.uOpacity.value=die*(t.dying?.5:1)*(.7+.3*Math.sin(game.time*.9+v.ph));u.uTint.value=t.tint;u.uTintCol.value.copy(t.tintCol||TINT0)}
+  {const m=t.dbr,u=m.material.uniforms,show=clamp((t.grow-.85)/.15,0,1)*die*(1-t.out*.7)*(t.player?.6:1);m.visible=vq&&show>0;
+    if(m.visible){const Rb=R0*2.3*t.dust,Hb=R0*1.7*(t.dust>.9?1:.7)+6;m.scale.set(Rb,Hb,Rb);
+      t.wet+=((lakeD(t.x,t.z)<0?1:0)-t.wet)*Math.min(1,dt*.7); // over the lake it turns into white spray
+      u.uColLow.value.copy(DBR.low[0]).lerp(DBR.low[1],t.town).lerp(DBR.low[2],t.wet);u.uColHigh.value.copy(DBR.high[0]).lerp(DBR.high[1],t.town).lerp(DBR.high[2],t.wet);
+      u.uDens.value=(t.mega?1.5:1)*(1+.8*clamp(((t.ate||0)-game.time)/15,0,1)); // swells after a building goes
+      u.uRb.value=Rb;u.uHb.value=Hb;u.uR.value=R0;u.uTime.value=game.time;u.uOrigin.value.copy(t.group.position);u.uOpacity.value=show;
+      u.uLit.value=NIGHT.lit;u.uFlash.value=game.flash*(game.night?1.2:1);u.uTint.value=t.tint;u.uTintCol.value.copy(t.tintCol||TINT0)}}
   t.mat.color.setRGB(1-t.tint*.2,1-t.tint*.05,1).multiplyScalar(NIGHT.lit);
   if(t.dying)t.mat.opacity=.75*die;
   if(t.player)t.mat.opacity=.5;
 }
+// the clear slot: a bright gap of sky wrapping round the back of the nearest tornado (where the rear downdraft clears the cloud)
+function updateSlot(){const u=skyMat.uniforms.uSlot.value;let best=null,bd=1e9;
+  for(const t of tornados){if(t.dying||t.baby)continue;const d=Math.hypot(t.x-camera.position.x,t.z-camera.position.z);if(d<bd){bd=d;best=t}}
+  if(!best||game.night){u.z=Math.max(0,u.z-.02);return}
+  const a=STORM_DIR+Math.PI*.85,dx=best.x+Math.cos(a)*best.rw*4-camera.position.x,dz=best.z+Math.sin(a)*best.rw*4-camera.position.z,l=Math.hypot(dx,dz)||1;
+  u.x=dx/l;u.y=dz/l;u.z=clamp(best.grow,0,1)*clamp(1-(bd-200)/350,0,1)}
 const STORM_DIR=Math.PI/4; // storms move from south-west to north-east
 function spawnTornado(ef,menu=false){
   let x=0,z=0;
@@ -2430,7 +2509,7 @@ function commonUpdate(dt,live){
   
   // storm mood
   let s=0;for(const t of tornados)if(!t.dying){const d=Math.hypot(camera.position.x-t.x,camera.position.z-t.z);s+=t.fx*(.35+.65*clamp(1-d/350,0,1))}game.storm=lerp(game.storm,clamp(s/4,0,1),1-Math.exp(-.5*dt));
-  skyMat.uniforms.uTop.value.copy(SKY_TOP_CALM).lerp(SKY_TOP_STORM,game.storm);skyMat.uniforms.uHor.value.copy(HOR_CALM).lerp(HOR_STORM,game.storm);skyMat.uniforms.uStorm.value=game.storm;skyMat.uniforms.uTime.value=game.time;skyMat.uniforms.uFlash.value=game.flash;scene.fog.color.copy(skyMat.uniforms.uHor.value);skyMat.uniforms.uNight.value=game.night?1:0;if(game.night)scene.fog.color.multiplyScalar(.07).addScalar(game.flash*.15);scene.background.copy(scene.fog.color);const zf=game.mode==='rampage'?(R_ST.zoom||0):0;scene.fog.far=400-game.storm*150+zf*140;scene.fog.near=70-game.storm*30+zf*60;sky.position.copy(camera.position);updateRain(dt,camera.position.x,camera.position.z);
+  skyMat.uniforms.uTop.value.copy(SKY_TOP_CALM).lerp(SKY_TOP_STORM,game.storm);skyMat.uniforms.uHor.value.copy(HOR_CALM).lerp(HOR_STORM,game.storm);skyMat.uniforms.uStorm.value=game.storm;updateSlot();skyMat.uniforms.uTime.value=game.time;skyMat.uniforms.uFlash.value=game.flash;scene.fog.color.copy(skyMat.uniforms.uHor.value);skyMat.uniforms.uNight.value=game.night?1:0;if(game.night)scene.fog.color.multiplyScalar(.07).addScalar(game.flash*.15);scene.background.copy(scene.fog.color);const zf=game.mode==='rampage'?(R_ST.zoom||0):0;scene.fog.far=400-game.storm*150+zf*140;scene.fog.near=70-game.storm*30+zf*60;sky.position.copy(camera.position);updateRain(dt,camera.position.x,camera.position.z);
   GU.uTime.value=game.time;updateWires();GU.uWind.value=Math.max(game.storm*.6,rainLevel);GU.uSkyCol.value.copy(scene.fog.color);GU.uWet.value+=(Math.max(rainLevel*1.4,game.storm*.5)-GU.uWet.value)*(1-Math.exp(-dt*(rainLevel>GU.uWet.value?.4:.03)));GU.uWet.value=clamp(GU.uWet.value,0,1);sun.intensity=game.night?.08:.65-game.storm*.3;
   game.lightT-=dt;if(game.lightT<=0&&tornados.length){lightning();game.lightT=(game.night?rand(2.5,7):rand(5,13))/(ME?1+R_ST.level*.5:1)}
   if(game.night&&tornados.length&&Math.random()<dt*.6)game.flash=Math.max(game.flash,rand(.2,.45)); // flickers inside the clouds

@@ -5,7 +5,7 @@ When the owner picks, tables or turns down an idea, move it here and add the dat
 
 ## Picked (to build next)
 
-Nothing right now: the 2026-12-13 sprint has shipped.
+Nothing right now: the realistic tornado round has shipped.
 
 ## Candidates (offered, not picked yet)
 
@@ -41,6 +41,7 @@ Nothing right now: the 2026-12-13 sprint has shipped.
 
 | Date | What |
 |---|---|
+| 2026-12-15 | Realistic tornado: 3D debris cloud coloured by the ground (Fancy), a wall cloud that turns and breathes with scud and a tail cloud, a bright clear slot behind the tornado, and funnel lighting (white with the sun behind you, a silhouette when backlit) with spiral bands and a sheath |
 | 2026-12-13 | Sprint polish: the truck fords the lake with a splash and spray, fish land on roofs, multi-vortex sub-funnels darker and bending with the tornado, dashcam shows the hood on every truck (driver's side view) |
 | 2026-12-13 | Ten-feature sprint: batched poles/hay/fences and fog culling, better lightning, tornado kinds (stovepipe, rain-wrapped, multi-vortex), rival tornado, lake and waterspout with raining fish, weather probes, scout drone, dashcam view, real storm motion (SW→NE, cycling, gusts), AUTO graphics and a speed meter |
 | 2026-12-12 | Be the Tornado sprint: super tornadoes (fire, electric, hay), baby tornadoes, throw stuff, fight-back mode (Rampage step 2), your own supercell, scour marks and flattened crops (all tornadoes) |
