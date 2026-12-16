@@ -41,6 +41,7 @@ Nothing right now: the realistic tornado round has shipped.
 
 | Date | What |
 |---|---|
+| 2026-12-16 | Touchdown and life cycle (dust whirl first, the funnel lowers in stages, swells and narrows, lifts now and then), haze (thicker low, bluish far, warm toward the sun) with distant rain shafts; Rampage hail is now occasional hailstorms of grey ice over a wide patch (it was constant, narrow and glowing); cooling-tower steam no longer glows through fog |
 | 2026-12-15 | Realistic tornado: 3D debris cloud coloured by the ground (Fancy), a wall cloud that turns and breathes with scud and a tail cloud, a bright clear slot behind the tornado, and funnel lighting (white with the sun behind you, a silhouette when backlit) with spiral bands and a sheath |
 | 2026-12-13 | Sprint polish: the truck fords the lake with a splash and spray, fish land on roofs, multi-vortex sub-funnels darker and bending with the tornado, dashcam shows the hood on every truck (driver's side view) |
 | 2026-12-13 | Ten-feature sprint: batched poles/hay/fences and fog culling, better lightning, tornado kinds (stovepipe, rain-wrapped, multi-vortex), rival tornado, lake and waterspout with raining fish, weather probes, scout drone, dashcam view, real storm motion (SW→NE, cycling, gusts), AUTO graphics and a speed meter |
