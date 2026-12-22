@@ -18,6 +18,11 @@ Nothing right now: the realistic tornado round has shipped.
 | Golden cow hunt | 10 golden cows hidden around the map; finding all unlocks gold paint. Tornadoes can fling them somewhere new. | Fun | 2026-12-12 |
 | Rain on the camera, mud spray | Drops land on the screen, slide and blur, heavier inside the rain curtain; tyres throw mud on dirt and spray on wet roads. | Graphics | 2026-12-12 |
 | Hail | Hail bursts bounce off roads and drum on the truck roof; small dents. Rookie: no damage. Rampage: bigger tornado, bigger hail. | Fun | 2026-12-12 |
+| Half-size 3D tornado | Draw the 3D funnel and debris cloud at half resolution and stretch them back up; they are soft clouds, so it looks the same and costs about a quarter. *Recommended (speed).* | Speed | 2026-12-22 |
+| Ground patches only | When a tornado scars the ground, upload only the changed patch of the 1024px ground picture instead of the whole thing every 0.3 s. | Speed | 2026-12-22 |
+| Boss chaser (Rampage) | From EF4, a giant armoured chase truck with ground anchors drives out; it can't be sucked up until you ROAR it loose. Eating it is worth a big jump. *Recommended (Be the Tornado).* | Fun | 2026-12-22 |
+| Controller support | Play with an Xbox/PlayStation/Switch controller (Gamepad API) on a computer or iPad. Also a first step toward two players. *Recommended (general).* | General | 2026-12-22 |
+| Home Screen app | Add to the iPhone Home Screen and it opens full screen like a real app, with an icon, no Safari bars, and works offline after the first play. | General | 2026-12-22 |
 | Muddy, dented truck | Mud builds up from driving fields, rain washes some off; debris hits leave dents, scratches, a cracked windshield. HQ washes and fixes it. | Graphics | 2026-12-12 |
 
 ## Roadmap (agreed direction, not scheduled)
