@@ -42,6 +42,10 @@ Rules that describe how the game works belong in [CLAUDE.md](../CLAUDE.md); this
 - **Game time runs slowly headless** (low frame rate, capped `dt`). Timed effects look broken when they're just slow: wait longer, or jump their timers forward in the test.
 - **Reloading the page fires `pagehide`**, which saves the garage over anything a test put in localStorage. Set state through `__game` instead of localStorage plus reload.
 - **The Rampage camera has its own `camera.lookAt(lookAt)`.** A test hook that overrides the camera must patch every occurrence, not only the chase camera's.
+- **Real GPU headless on this Mac:** launch the Chromium in `ms-playwright` with `--use-angle=metal --enable-gpu --ignore-gpu-blocklist` and it runs at 60 fps on the M1 Max. Much better than SwiftShader for timing and long tests. Time a frame with `renderFrame()` + a 1-pixel `readPixels`, averaged.
+- **Reach inside the closure:** route `index.html` and add `window.__ev=s=>eval(s);` in front of `window.__game={`. `page.wait_for_function` never fired there; poll with `evaluate`.
+- **A frozen test camera must also move the sky** (`sky.position.copy(camera.position)`), or the far plane clips the sky dome into a pale disc that looks like a bug.
+- **A cross-origin stylesheet hides its fonts** from `performance.getEntriesByType('resource')`, so `sw.js` reads the font URLs out of the CSS. Fonts also need CORS responses; an opaque cached copy fails.
 - Menu buttons can be hidden or covered: click them with `element.click()` in `evaluate` rather than Playwright's click.
 - For screenshots of something specific, move the camera there and hide traffic: a big rig parked in front of the camera ruined the first night shots.
 - **Check a field name is free before adding it to a tornado:** `t.type` already holds the dust particle type list; writing a string there made every tornado invisible with no error. Grep `t.<name>` first.

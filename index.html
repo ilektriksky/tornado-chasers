@@ -1,6 +1,14 @@
 <meta charset="utf-8">
 <title>Storm Chaser</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cg fill='none' stroke='%235b6470' stroke-linecap='round' stroke-width='6'%3E%3Cpath d='M6 10h52'/%3E%3Cpath d='M12 21h40' stroke='%236f7884'/%3E%3Cpath d='M19 32h26' stroke='%23838c97'/%3E%3Cpath d='M25 43h15' stroke='%23969fa9'/%3E%3Cpath d='M29 53h7' stroke='%23a9b1ba'/%3E%3C/g%3E%3Ccircle cx='47' cy='22' r='3' fill='%23ff8a1f'/%3E%3Ccircle cx='18' cy='40' r='2.5' fill='%23ff8a1f'/%3E%3C/svg%3E">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Storm Chaser">
+<meta name="theme-color" content="#232a33">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bungee&family=Nunito:wght@700;800;900&display=swap">
 <style>
@@ -123,6 +131,10 @@ h2{font-family:var(--display);font-weight:400;font-size:17px;margin:18px 0 8px;l
 body:not(.rampage) #rbl,body.rampage #bl,body.rampage #target{display:none}
 body.touch #rbl{bottom:calc(14px + env(safe-area-inset-bottom,0px));left:calc(196px + env(safe-area-inset-left,0px));transform:none;width:min(260px,30vw);grid-auto-flow:row;grid-template-columns:1fr 1fr;gap:6px 10px}
 body.touch #rbl .lbl{font-size:10px}
+/* phones held upright: the bars go under the score panel, clear of the thumbs. Sideways: Pause and View sit beside the map, clear of ABSORB */
+@media (max-width:700px){body.touch #bl,body.touch #rbl{left:max(10px,env(safe-area-inset-left,0px));transform:none;bottom:auto;top:calc(225px + env(safe-area-inset-top,0px));width:118px;grid-template-columns:1fr;gap:6px}
+  body.touch #center{width:31vw}#tBaby{right:calc(38px + env(safe-area-inset-right,0px));bottom:calc(256px + env(safe-area-inset-bottom,0px))}}
+@media (max-height:500px){#pauseBtn,#camBtn{right:calc(174px + env(safe-area-inset-right,0px))}#pauseBtn{top:calc(10px + env(safe-area-inset-top,0px))}#camBtn{top:calc(50px + env(safe-area-inset-top,0px))}}
 #menu.rampage .chaseOnly,#menu:not(.rampage) .rampOnly{display:none}
 @media (prefers-reduced-motion:reduce){#toast,.bar i{transition:none}}
 </style>
@@ -224,6 +236,7 @@ body.touch #rbl .lbl{font-size:10px}
       <li>Bigger tornadoes can smash bigger buildings. Grow all the way to EF10!</li>
       <li>Hold <kbd>SPACE</kbd> to BOOST. Press <kbd>E</kbd> to ROAR and grab everything nearby.</li>
       <li>From EF3, press <kbd>Q</kbd> for BABY TORNADOES. Press <kbd>F</kbd> to THROW the biggest thing you're spinning.</li>
+      <li>From EF4, watch for the BOSS CHASER. It anchors itself down: ROAR to pull it loose, then gobble it up!</li>
       <li>Swallow the gas station, the power station or lots of hay to become a SUPER TORNADO!</li>
     </ol>
     <h2 class="chaseOnly">HOW TO STOP A TORNADO</h2>
@@ -232,6 +245,7 @@ body.touch #rbl .lbl{font-size:10px}
       <li>Drive right <b>inside</b> it!</li>
       <li>Shoot fireworks into it to scan it. <kbd>SPACE</kbd></li>
       <li>Hold the absorber until it falls apart. <kbd>E</kbd><br>Refill at a blue ring.</li>
+      <li>Hit the dirt jumps (orange flags) at full speed for bonus points. Jump near a tornado for even more!</li>
     </ol>
     <div class="btns"><button class="btn" id="startBtn" type="button">START CHASING</button></div>
   </div>
@@ -394,14 +408,23 @@ const GROUND_DETAIL=`{
 }`;
 const groundTex=new THREE.CanvasTexture(gc); groundTex.anisotropy=renderer.capabilities.getMaxAnisotropy();
 const groundMat=new THREE.MeshLambertMaterial({map:groundTex});
-const GU={uTime:{value:0},uWet:{value:0},uSkyCol:{value:new THREE.Color()},uWind:{value:0},uHead:{value:new THREE.Vector4()},uHeadOn:{value:0}};
+// Wind pulling toward tornadoes (looks only): uTor holds the 3 nearest (x, z, reach, strength), set by updateInflow. inflow(w) gives the
+// direction (xz) and strength (z, 0-1) at a spot: inward with some swirl, in ripples that race toward the funnel. inflowAt is the JS twin.
+const TOR=[0,1,2].map(()=>new THREE.Vector4(0,0,1,0));
+const INFLOW_GLSL=`uniform vec4 uTor[3];
+vec3 inflow(vec2 w,float tm){vec2 s=vec2(0.0);float wave=0.0;
+  for(int i=0;i<3;i++){vec4 T=uTor[i];if(T.w<0.01)continue;vec2 d=T.xy-w;float l=max(length(d),0.1),f=T.w*pow(max(0.0,1.0-l/T.z),1.3);
+    d/=l;s+=(d+0.45*vec2(d.y,-d.x))*f;wave+=f*sin(l*0.33+tm*5.5+sin(w.x*0.11+w.y*0.08)*1.8);}
+  float m=length(s);if(m<0.004)return vec3(0.0);return vec3(s/m,clamp(m*0.75+wave*0.4,0.0,1.0));}
+`;
+const GU={uTor:{value:TOR},uTime:{value:0},uWet:{value:0},uSkyCol:{value:new THREE.Color()},uWind:{value:0},uHead:{value:new THREE.Vector4()},uHeadOn:{value:0}};
 // your truck's headlights at night: a cone on the ground ahead (xy = lamp spot, zw = heading), lit per pixel so it follows the hills
 const HEAD_GLSL=`uniform vec4 uHead;uniform float uHeadOn;
 float headLight(vec2 w){vec2 d=w-uHead.xy;float l=length(d);if(uHeadOn<0.01||l>55.0)return 0.0;float a=dot(d,uHead.zw)/max(l,0.01);
   return uHeadOn*smoothstep(0.8,0.97,a)*(1.0-smoothstep(10.0,52.0,l))*smoothstep(0.0,3.0,l)*2.2+uHeadOn*0.5*(1.0-smoothstep(2.0,7.0,l));}`;
 groundMat.onBeforeCompile=sh=>{Object.assign(sh.uniforms,GU);
   sh.vertexShader='varying vec3 vGW;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvGW=(modelMatrix*vec4(transformed,1.0)).xyz;');
-  sh.fragmentShader='varying vec3 vGW;uniform float uTime,uWet;uniform vec3 uSkyCol;\n'+FIELD_GLSL+HEAD_GLSL+sh.fragmentShader.replace('#include <map_fragment>','#include <map_fragment>\n'+GROUND_DETAIL)
+  sh.fragmentShader='varying vec3 vGW;uniform float uTime,uWet;uniform vec3 uSkyCol;\n'+FIELD_GLSL+HEAD_GLSL+INFLOW_GLSL+sh.fragmentShader.replace('#include <map_fragment>','#include <map_fragment>\n'+GROUND_DETAIL+'\nif(roadDist(vGW.xz)>7.0)diffuseColor.rgb*=1.0+0.2*inflow(vGW.xz,uTime).z;')
     .replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance+=diffuseColor.rgb*vec3(1.0,0.95,0.82)*headLight(vGW.xz);')};
 const ground=new THREE.Mesh(new THREE.PlaneGeometry(WORLD,WORLD),groundMat);
 ground.rotation.x=-Math.PI/2; ground.receiveShadow=true; scene.add(ground);
@@ -503,10 +526,16 @@ function markPath(t,Rc){
 
 // ================= TERRAIN (gentle hills, flat roads/town/farmyards) =================
 let HMAP=null,heightTex=null,grass=null;const HN=385;
-function hAt(x,z){if(!HMAP)return 0;const fx=clamp((x+HALF)/WORLD*(HN-1),0,HN-1.001),fz=clamp((z+HALF)/WORLD*(HN-1),0,HN-1.001);
+// Dirt jumps (chase mode's stunts): fixed spots in open fields beside the roads, chosen so nothing stands in the way for 65 m each side.
+// Each is a straight-sided mound you can take from either end. They are part of hAt, so everything that drives or walks rides over them.
+// [x, z, runs along x (1) or z (0)]
+const RAMP_SPOTS=[[-60,30,1],[-18,198,0],[-120,-132,1],[-252,-18,1],[24,-228,0],[168,222,0],[264,-18,1],[24,366,0],[-420,24,1],[120,-474,0]],RAMPS=[],RAMP_H=2.8,RAMP_L=10,RAMP_W=6;
+function rampH(x,z){for(const r of RAMPS){const dx=Math.abs(x-r[0]),dz=Math.abs(z-r[1]),u=r[2]?dx:dz,v=r[2]?dz:dx;if(u<RAMP_L&&v<RAMP_W)return RAMP_H*Math.min(1,(RAMP_L-u)/(RAMP_L-.6))*Math.min(1,(RAMP_W-v)/2.2)}return 0}
+function hAt(x,z){return groundH(x,z)+(RAMPS.length?rampH(x,z):0)}
+function groundH(x,z){if(!HMAP)return 0;const fx=clamp((x+HALF)/WORLD*(HN-1),0,HN-1.001),fz=clamp((z+HALF)/WORLD*(HN-1),0,HN-1.001);
   const i=fx|0,j=fz|0,u=fx-i,v=fz-j;const a=HMAP[j*HN+i],b=HMAP[j*HN+i+1],c=HMAP[(j+1)*HN+i],d=HMAP[(j+1)*HN+i+1];return (a*(1-u)+b*u)*(1-v)+(c*(1-u)+d*u)*v}
 function bakeTerrain(farms,flats=[]){
-  HMAP=new Float32Array(HN*HN);
+  RAMPS.length=0;HMAP=new Float32Array(HN*HN); // buildRamps puts the jumps back once the ground is made
   for(let j=0;j<HN;j++)for(let i=0;i<HN;i++){
     const x=-HALF+i*WORLD/(HN-1),z=-HALF+j*WORLD/(HN-1);
     const dRoad=Math.min(Math.abs(x),Math.abs(x-150),Math.abs(z),Math.abs(z+150));
@@ -537,7 +566,7 @@ function makeGrass(){
   const off=new Float32Array(GRASS_MAX*3);for(let i=0;i<GRASS_MAX;i++){off[i*3]=Math.random()*GRASS_S;off[i*3+1]=Math.random()*GRASS_S;off[i*3+2]=Math.random()}
   ig.setAttribute('offset',new THREE.InstancedBufferAttribute(off,3));ig.instanceCount=GRASS_MAX;
   const mat=new THREE.ShaderMaterial({uniforms:THREE.UniformsUtils.merge([THREE.UniformsLib.fog,{uCam:{value:new THREE.Vector2()},uTime:{value:0},uWind:{value:0},uLight:{value:1},uS:{value:GRASS_S},uGround:{value:null},uHeight:{value:null},uFlat:{value:null}}]),
-    vertexShader:`attribute vec3 offset;uniform vec2 uCam;uniform float uTime,uWind,uS;uniform sampler2D uGround,uHeight,uFlat;varying vec3 vCol;varying float vHL;
+    vertexShader:`${INFLOW_GLSL}attribute vec3 offset;uniform vec2 uCam;uniform float uTime,uWind,uS;uniform sampler2D uGround,uHeight,uFlat;varying vec3 vCol;varying float vHL;
       ${FIELD_GLSL}${HEAD_GLSL}
       #include <fog_pars_vertex>
       void main(){vec2 o=offset.xy;float rnd=offset.z;vec2 wp=o+uS*floor((uCam-o)/uS+0.5);
@@ -559,9 +588,10 @@ function makeGrass(){
         float sw=(sin(uTime*(2.0+uWind*3.0)+wp.x*0.15+wp.y*0.12)*(0.22+uWind*0.6)+sin(uTime*3.7+wp.x*0.5)*0.07)*(1.0-fl.r);
         q.x+=sw*t*t*hgt;q.z+=sw*0.5*t*t*hgt;
         {float la=fl.r*(1.25+0.2*rnd);vec2 fd=normalize(fl.gb*2.0-1.0+1e-4);q.xz+=fd*q.y*sin(la);q.y*=cos(la);}
+        vec3 iw=inflow(wp,uTime);{float la=iw.z*(1.0-fl.r)*(1.15+0.12*sin(uTime*15.0+rnd*40.0));q.xz+=iw.xy*q.y*sin(la);q.y*=cos(la);} // bent toward a tornado
         vCol=gc*(0.62+0.6*t)*(0.88+rnd*0.28)*vec3(1.0+0.12*(fract(rnd*7.3)-0.5),1.0,1.0-0.1*(fract(rnd*3.1)-0.5));
         vCol=mix(vCol,wheat>0.5?vec3(0.78,0.64,0.36):vec3(0.6,0.55,0.36),t*t*(wheat>0.5?0.5:0.3*step(0.55,rnd))); // golden heads, some dry grass tips
-        vHL=headLight(wp);vCol*=1.0+0.2*fl.r; // flattened stalks catch more light
+        vHL=headLight(wp);vCol*=1.0+0.2*fl.r+0.22*iw.z; // flattened stalks catch more light
         vec4 mvPosition=viewMatrix*vec4(wp.x+q.x,gh+q.y,wp.y+q.z,1.0);gl_Position=projectionMatrix*mvPosition;
         #include <fog_vertex>
       }`,
@@ -570,7 +600,7 @@ function makeGrass(){
       void main(){gl_FragColor=vec4(vCol*(uLight+vHL),1.0);
       #include <fog_fragment>
       }`,side:THREE.DoubleSide,fog:true});
-  mat.uniforms.uHead=GU.uHead;mat.uniforms.uHeadOn=GU.uHeadOn;mat.uniforms.uGround.value=groundTex;mat.uniforms.uFlat.value=flatTex;mat.uniforms.uHeight.value=heightTex;
+  mat.uniforms.uTor=GU.uTor;mat.uniforms.uHead=GU.uHead;mat.uniforms.uHeadOn=GU.uHeadOn;mat.uniforms.uGround.value=groundTex;mat.uniforms.uFlat.value=flatTex;mat.uniforms.uHeight.value=heightTex;
   const m=new THREE.Mesh(ig,mat);m.frustumCulled=false;scene.add(m);return m;
 }
 grass=makeGrass();
@@ -604,7 +634,7 @@ setupComposer();
 // then lowers the resolution; after 8 smooth seconds it brings them back one by one. `quality` is what is in effect ('high'/'low').
 let quality='high',qMode='auto',autoL=0,autoUp=0,autoBlock=0;const FX={grade:true,vol:true,lush:true,bloom:true};
 try{qMode=localStorage.getItem('sc-quality')||'auto'}catch(e){}
-function applyQuality(q){qMode=q;try{localStorage.setItem('sc-quality',q)}catch(e){}autoL=matchMedia('(pointer:coarse)').matches?2:0;setFx()}
+function applyQuality(q){qMode=q;try{localStorage.setItem('sc-quality',q)}catch(e){}autoL=matchMedia('(pointer:coarse)').matches?1:0;setFx()}
 function setFx(){
   const a=qMode==='auto';quality=qMode==='low'||(a&&autoL>=5)?'low':'high';
   FX.grade=!a||autoL<1;FX.vol=!a||autoL<2;FX.lush=!a||autoL<3;FX.bloom=!a||autoL<4;
@@ -613,12 +643,12 @@ function setFx(){
   const sm=hi&&FX.lush?2048:1024;if(sun.shadow.mapSize.x!==sm){sun.shadow.mapSize.set(sm,sm);if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null}}
   document.querySelectorAll('[data-q]').forEach(b=>b.classList.toggle('sel',b.dataset.q===qMode));
 }
-addEventListener('resize',()=>{if(composer)composer.setSize(innerWidth,innerHeight)});
+addEventListener('resize',()=>{if(composer){composer.setSize(innerWidth,innerHeight);setRes()}});
 // adaptive resolution: phones slow down when a big 3D funnel fills the screen, so trade pixels for frame rate
 function showFps(){if(fpsOn)$('fps').textContent=Math.round(1000/ftAvg)+' fps'+(qMode==='auto'?' · A'+autoL:'')}
 let fpsOn=false,resScale=1,ftAvg=16,resT=0,resGood=0,resBad=0;
 function setRes(){const pr=(quality==='high'?Math.min(devicePixelRatio,2):Math.min(devicePixelRatio,1.25))*resScale;
-  renderer.setPixelRatio(pr);renderer.setSize(innerWidth,innerHeight);if(composer){composer.cpr0??=composer._pixelRatio;composer.setPixelRatio(composer.cpr0*resScale)}} // the composer's own ratio (1 with an MSAA target), scaled
+  renderer.setPixelRatio(pr);renderer.setSize(innerWidth,innerHeight);if(composer){composer.cpr0??=composer._pixelRatio;composer.setPixelRatio(composer.cpr0*clamp(980/innerWidth,1,Math.min(2,devicePixelRatio))*resScale)}} // the composer's own ratio (1 with an MSAA target), scaled
 function adaptRes(ms,now){
   ftAvg+=(Math.min(ms,100)-ftAvg)*.1;if(now-resT<1000)return;resT=now;
   resGood=ftAvg<18.5?resGood+1:0; // 60 Hz screens never beat 16.7 ms, so "good" is anything near that
@@ -630,7 +660,9 @@ function adaptRes(ms,now){
   const s=ftAvg>22?Math.max(.5,resScale*.85):resGood>=5?Math.min(1,resScale*1.1):resScale; // below ~45 fps: drop; 5 s smooth: climb back
   if(Math.abs(s-resScale)>.01){resScale=s;resGood=0;setRes()}
 }
-function renderFrame(){if(grade){grade.uniforms.uStorm.value=game.storm;grade.uniforms.uTime.value=game.time}if(composer&&quality==='high'&&FX.bloom)composer.render();else renderer.render(scene,camera)}
+function renderFrame(){if(grade){grade.uniforms.uStorm.value=game.storm;grade.uniforms.uTime.value=game.time}
+  if(composer&&quality==='high'&&FX.bloom){const half=qMode==='auto'&&FX.vol?drawHalfVols():[];composer.render();for(const [m,a] of half)m.material=a} // FANCY keeps the 3D tornado full size
+  else renderer.render(scene,camera)}
 
 // ================= WORLD PROPS =================
 let worldGrp=null, props=[], solids=[], cows=[], zones=[], spinners=[], totalValue=0;
@@ -670,14 +702,20 @@ const TREES=(()=>{
     x.beginPath();x.ellipse(0,0,4+Math.random()*4,2+Math.random()*2,0,0,6.283);x.fill();x.restore()}});
   const needleTex=tex(x=>{x.lineCap='round';for(let i=0;i<900;i++){const px=Math.random()*256,py=Math.random()*200,l=14+Math.random()*30,a=1.2+Math.random()*.8+(px-128)/400;
     x.strokeStyle=`hsl(${115+Math.random()*30},${25+Math.random()*20}%,${22+Math.random()*18}%)`;x.lineWidth=1.5+Math.random()*1.5;x.beginPath();x.moveTo(px,py);x.lineTo(px+Math.cos(a)*l,py+Math.sin(a)*l);x.stroke()}});
+  // the whole tree (leaves and wood) leans toward a tornado and shakes; only while it stands upright
+  const TREE_LEAN=`{vec3 iw=inflow(modelMatrix[3].xz,uTime);float up=normalize(modelMatrix[1].xyz).y;if(iw.z>0.01&&up>0.8){
+    float h=max(transformed.y-0.6,0.0),s2=dot(modelMatrix[0].xyz,modelMatrix[0].xyz);vec3 ld=(vec3(iw.x,0.0,iw.y)*mat3(modelMatrix))/sqrt(s2);
+    float b=pow(h,1.5)*0.085*iw.z*(1.0+0.22*sin(uTime*9.0+modelMatrix[3].x));transformed+=ld*b;transformed.y-=b*b*0.06;}}`;
+  const woodMat=color=>{const m=new THREE.MeshLambertMaterial({color});m.onBeforeCompile=sh=>{sh.uniforms.uTime=GU.uTime;sh.uniforms.uTor=GU.uTor;
+    sh.vertexShader='uniform float uTime;\n'+INFLOW_GLSL+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n'+TREE_LEAN)};return m};
   const leafMat=(map)=>{const m=new THREE.MeshLambertMaterial({map,vertexColors:true,alphaTest:.45,side:THREE.DoubleSide});
-    m.onBeforeCompile=sh=>{sh.uniforms.uTime=GU.uTime;sh.uniforms.uWind=GU.uWind;
-      sh.vertexShader='uniform float uTime,uWind;\n'+sh.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+    m.onBeforeCompile=sh=>{sh.uniforms.uTime=GU.uTime;sh.uniforms.uWind=GU.uWind;sh.uniforms.uTor=GU.uTor;
+      sh.vertexShader='uniform float uTime,uWind;\n'+INFLOW_GLSL+sh.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
         float ph=modelMatrix[3].x*0.37+modelMatrix[3].z*0.23,k=max(position.y-1.5,0.0)*(0.012+uWind*0.05);
         transformed.x+=sin(uTime*(1.3+uWind*2.0)+ph+position.y*0.3)*k+sin(uTime*4.1+position.x*2.0+ph)*0.03*(1.0+uWind*3.0);
-        transformed.z+=cos(uTime*(1.1+uWind*1.8)+ph*1.3)*k*0.7;`)};
+        transformed.z+=cos(uTime*(1.1+uWind*1.8)+ph*1.3)*k*0.7;`+TREE_LEAN)};
     return m};
-  const MAT={leaf:leafMat(leafTex),needle:leafMat(needleTex),bark:new THREE.MeshLambertMaterial({color:0x4a3a2c}),barkP:new THREE.MeshLambertMaterial({color:0x5a4130})};
+  const MAT={leaf:leafMat(leafTex),needle:leafMat(needleTex),bark:woodMat(0x4a3a2c),barkP:woodMat(0x5a4130)};
   const depth=map=>new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking,map,alphaTest:.45,side:THREE.DoubleSide});
   MAT.leafD=depth(leafTex);MAT.needleD=depth(needleTex);
   // merge non-indexed pieces into one geometry
@@ -997,7 +1035,22 @@ function buildWorld(seed){
   for(const [x,z,ry] of spots){const o=mkLamp();o.rotation.y=ry;const p=addProp(o,x,z,{kind:'lamp',r:.3,value:.2,h:7,zapY:6.9});
     const ax=x+Math.cos(ry)*2.2,az=z-Math.sin(ry)*2.2,pool=new THREE.Mesh(LAMP.poolGeo,LAMP.pool);
     pool.rotation.x=-Math.PI/2;pool.position.set(ax,hAt(ax,az)+.06,az);pool.visible=false;worldGrp.add(pool);lamps.push({p,pool,...o.userData.lamp,fl:0,dark:false})}
-  groundDirty=true;rebuildInstances();
+  buildRamps();groundDirty=true;rebuildInstances();
+}
+const RAMP_MAT=new THREE.MeshLambertMaterial({vertexColors:true});
+function buildRamps(){ // no R() here
+  RAMPS.length=0;RAMPS.push(...RAMP_SPOTS);const pos=[],col=[],idx=[],flags=[],c=new THREE.Color();
+  for(const [x,z,ax] of RAMPS){const at=(u,v)=>ax?[x+u,z+v]:[x-v,z+u];
+    for(const [len,wd,cl,al] of [[31,4.6,'#6b5238',.55],[RAMP_L+2,RAMP_W+1.2,'#644c34',1]]){g.globalAlpha=al;g.fillStyle=cl;const w=ax?len:wd,h=ax?wd:len;g.fillRect(toC(x-w),toC(z-h),sC(w*2),sC(h*2))} // worn dirt track leading in from both ends (bare soil grows no grass)
+    g.globalAlpha=1;
+    const us=[];for(let i=-10;i<=10;i++)us.push(i);us.push(-.6,.6);us.sort((a,b)=>a-b);const vs=[-6.3,-5.2,-3.8,-1.9,0,1.9,3.8,5.2,6.3],b0=pos.length/3;
+    for(const u of us)for(const v of vs){const [X,Z]=at(u,v),e=Math.abs(v)>6||Math.abs(u)>=10;pos.push(X,hAt(X,Z)+(e?-.25:.03+Math.random()*.07),Z);
+      const rut=Math.abs(Math.abs(v)-1.9)<.1?.82:1,k=rand(.88,1.08)*rut*(Math.abs(u)<.7?1.12:1);c.setHex(0x7a5d40).multiplyScalar(k);col.push(c.r,c.g,c.b)}
+    const n=vs.length;for(let i=0;i<us.length-1;i++)for(let j=0;j<n-1;j++){const a=b0+i*n+j;idx.push(a,a+1,a+n,a+1,a+n+1,a+n)}
+    for(const e of [-1,1])for(const sd of [-1,1]){const [X,Z]=at(e*RAMP_L,sd*(RAMP_W-.4)),y=groundH(X,Z);flags.push(wPart(WCYL,X,y+1.3,Z,.06,2.6,.06,0,0,0,0xd8d4cc),wPart(WBOX,X+(ax?0:.55),y+2.25,Z+(ax?.55:0),ax?.05:1.1,.65,ax?1.1:.05,0,0,0,0xff7a1a))} // orange flags mark both ends
+  }
+  const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));geo.setAttribute('color',new THREE.Float32BufferAttribute(col,3));geo.setIndex(idx);geo.computeVertexNormals();
+  const m=new THREE.Mesh(geo,RAMP_MAT);m.receiveShadow=true;const f=new THREE.Mesh(mergeParts(flags),WRECK_MAT);f.castShadow=true;worldGrp.add(m,f);
 }
 // ---- Batching: identical props that stand still (poles and stop signs, hay, fences: hundreds of them) are drawn by one InstancedMesh
 // per model part instead of one draw call each. Their own meshes are hidden while they stand; unfreeze(p) (when one falls, leans
@@ -1303,6 +1356,7 @@ void main(){
   col=mix(col*uLit,uTintCol,uTint*0.6)+uFlash*0.35;
   gl_FragColor=vec4(col,clamp(A*uOpacity,0.0,1.0));
   #include <fog_fragment>
+  gl_FragColor.rgb=min(gl_FragColor.rgb,1.0)*gl_FragColor.a; // premultiplied, so the half-size picture stretches cleanly
 }`;
 // ---- 3D debris cloud (Fancy): a low, churning cloud at the base, raymarched inside a capped cylinder (so it also works from above).
 // Densest at the bottom; its colour follows the ground (fields, town, lake spray) and it swells after a building is wrecked.
@@ -1347,12 +1401,43 @@ void main(){
   col=mix(col*uLit,uTintCol,uTint*0.4)+uFlash*0.3;
   gl_FragColor=vec4(col,clamp(A*uOpacity,0.0,1.0));
   #include <fog_fragment>
+  gl_FragColor.rgb=min(gl_FragColor.rgb,1.0)*gl_FragColor.a;
 }`;
+// ---- Half-size drawing (AUTO graphics): the raymarched funnel and debris cloud are first drawn into their own small picture at half
+// the width and height (a quarter of the pixels). Then the same mesh is drawn in the normal scene with a cheap material (HALF_*) that only
+// looks that picture up, so depth, draw order and "which wall do I start from" work exactly as at full size.
+const HALF_TAIL=`vec2 uv=gl_FragCoord.xy*uPx;vec4 c=vec4(0.0);
+  for(int i=0;i<4;i++)c+=texture2D(tHalf,uv+uTx*vec2(i<2?-0.75:0.75,(i==0||i==2)?-0.75:0.75)); // a small blur hides the raymarch dither
+  gl_FragColor=c*0.25;}`;
+const HALF_VOL=`uniform float uTime,uR,uBase,uFlare,uPow,uY0,uYH,uGrow,uPad;uniform vec3 uOrigin;uniform sampler2D tHalf;uniform vec2 uPx,uTx;
+${BEND_GLSL}
+void main(){vec3 ro=cameraPosition-uOrigin;float h=clamp((ro.y-uY0)/uYH,0.0,1.0);
+  float r=uR*(uBase+uFlare*pow(h,uPow))*(1.0-0.6*uOut)*mix(smoothstep(1.0-uGrow-0.02,1.0-uGrow+0.22,h),1.0,smoothstep(0.85,1.0,uGrow));
+  if((ro.y<uY0+uYH&&length(ro.xz-bendXZ(h,uTime))>uPad*r*1.05)!=gl_FrontFacing)discard; // same test as VOL_FRAG
+  ${HALF_TAIL}`;
+const HALF_DEBRIS=`uniform float uRb,uHb;uniform vec3 uOrigin;uniform sampler2D tHalf;uniform vec2 uPx,uTx;
+void main(){vec3 ro=cameraPosition-uOrigin;if((ro.y>0.0&&ro.y<uHb&&length(ro.xz)<uRb)==gl_FrontFacing)discard; // same test as DEBRIS_FRAG
+  ${HALF_TAIL}`;
+const PREMUL={blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor};
+const VOL_SCENE=new THREE.Scene(),VOL_SIZE=new THREE.Vector2();VOL_SCENE.autoUpdate=false;VOL_SCENE.fog=scene.fog;
+function halfMat(m){const a=m.material; // shares the raymarch material's uniforms, so both always agree
+  if(!a.uniforms.tHalf)Object.assign(a.uniforms,{tHalf:{value:null},uPx:{value:new THREE.Vector2()},uTx:{value:new THREE.Vector2()}});
+  return new THREE.ShaderMaterial({uniforms:a.uniforms,vertexShader:a.vertexShader.replace(/#include <fog_\w+>/g,''),fragmentShader:m.geometry===DEBRIS_GEO?HALF_DEBRIS:HALF_VOL,transparent:true,depthWrite:false,side:THREE.DoubleSide,...PREMUL})}
+function drawHalfVols(){const out=[],full=composer.renderTarget1,w=Math.ceil(full.width/2),h=Math.ceil(full.height/2);
+  for(const t of tornados){let moved=false;for(const m of [t.vol,t.dbr]){if(!m.visible)continue;
+    if(!moved){t.group.updateMatrixWorld(true);moved=true}
+    const q=m.userData;q.half??=halfMat(m);q.rt??=new THREE.WebGLRenderTarget(w,h,{depthBuffer:false,stencilBuffer:false});
+    if(q.rt.width!==w||q.rt.height!==h)q.rt.setSize(w,h);
+    const u=m.material.uniforms;u.tHalf.value=null;
+    VOL_SCENE.children=[m];renderer.setRenderTarget(q.rt);renderer.render(VOL_SCENE,camera); // borrowed, not re-parented
+    u.tHalf.value=q.rt.texture;u.uPx.value.set(1/full.width,1/full.height);u.uTx.value.set(1/w,1/h);out.push([m,m.material]);m.material=q.half}}
+  VOL_SCENE.children=[];renderer.setRenderTarget(null);return out}
+function dropHalf(m){const q=m.userData;if(q.half)q.half.dispose();if(q.rt)q.rt.dispose()}
 const DEBRIS_GEO=new THREE.CylinderGeometry(1,1,1,24,1,false).translate(0,.5,0);
 const DBR={low:[new THREE.Color(0x3e3226),new THREE.Color(0x37373a),new THREE.Color(0x7d8a94)],high:[new THREE.Color(0x8b7862),new THREE.Color(0x8c8c8e),new THREE.Color(0xd6dde2)]}; // field, town, lake
 function debrisMat(seed){return new THREE.ShaderMaterial({uniforms:THREE.UniformsUtils.merge([THREE.UniformsLib.fog,{uTime:{value:0},uSeed:{value:seed},uR:{value:1},uRb:{value:1},uHb:{value:1},uDens:{value:1},uOpacity:{value:0},uLit:{value:1},
     uFlash:{value:0},uTint:{value:0},uSpin:{value:1.1},uLight:{value:SUN_DIR},uColLow:{value:new THREE.Color()},uColHigh:{value:new THREE.Color()},uOrigin:{value:new THREE.Vector3()},uTintCol:{value:TINT0.clone()}}]),
-  vertexShader:DEBRIS_VERT,fragmentShader:DEBRIS_FRAG,defines:{STEPS:matchMedia('(pointer:coarse)').matches?16:24},transparent:true,depthWrite:false,side:THREE.DoubleSide,fog:true})}
+  vertexShader:DEBRIS_VERT,fragmentShader:DEBRIS_FRAG,defines:{STEPS:matchMedia('(pointer:coarse)').matches?16:24},transparent:true,depthWrite:false,side:THREE.DoubleSide,fog:true,...PREMUL})}
 const STORM_GEO=(()=>{const g=new THREE.CylinderGeometry(1,1,1,72,48,true);g.translate(0,.5,0);return g})();
 const RAIN_GEO=(()=>{const g=new THREE.CylinderGeometry(1,1,1,48,8,true,0,Math.PI*1.4);g.translate(0,.5,0);return g})();
 const SUN_DIR=new THREE.Vector3(60,100,40).normalize(),TINT0=new THREE.Color(.54,.645,.75); // scan glow; super tornadoes set t.tintCol
@@ -1361,14 +1446,14 @@ function stormMat(kind,o){
     uTime:{value:0},uOut:{value:0},uSeed:{value:o.seed},uBS:{value:o.bs},uLag:{value:new THREE.Vector2()},uR:{value:1},uBase:{value:o.base||.3},uFlare:{value:o.flare??1.05},uPow:{value:o.pow??1.6},uBF:{value:o.bf??2.4},uBP:{value:o.bp??2},uK:{value:0},uKind:{value:kind},
     uY0:{value:0},uYH:{value:1},uWob:{value:o.wob??1},uPad:{value:o.pad||1},uOrigin:{value:new THREE.Vector3()},uGrow:{value:0},uOpacity:{value:1},uSpin:{value:o.spin||2.2},uTint:{value:0},
     uDens:{value:o.dens??1},uTintCol:{value:TINT0.clone()},uFlash:{value:0},uLit:{value:1},uLight:{value:SUN_DIR},uColLow:{value:new THREE.Color(o.low||0x4a4038)},uColHigh:{value:new THREE.Color(o.high||0x6c7178)}}]),
-    vertexShader:STORM_VERT,fragmentShader:o.vol?VOL_FRAG:STORM_FRAG,defines:o.vol?{STEPS:matchMedia('(pointer:coarse)').matches?24:36}:{},transparent:true,depthWrite:false,side:THREE.DoubleSide,fog:true});
+    vertexShader:STORM_VERT,fragmentShader:o.vol?VOL_FRAG:STORM_FRAG,defines:o.vol?{STEPS:matchMedia('(pointer:coarse)').matches?24:36}:{},transparent:true,depthWrite:false,side:THREE.DoubleSide,fog:true,...(o.vol?PREMUL:{})});
 }
 // EF10 "mega" tornado (a kid-requested special): sized like an EF7.5, nearly black, but its wind, damage and scan
 // difficulty use fx=6 and its power fits one dually tank, so it stays beatable. It can wreck anything (tough<=ef).
 // dust puffs: Kenney's CC0 "Smoke Particles" (4 puffs in textures/puffs.png); each particle picks one and a spin.
 // Until it loads (or from file://) the soft round puffTex is used.
 const DUST={tex:puffTex,u:{value:0}};
-new THREE.TextureLoader().load('textures/puffs.png',tx=>{DUST.tex=tx;DUST.u.value=1;for(const t of tornados){t.mat.map=tx;t.scud.material.map=tx}});
+new THREE.TextureLoader().load('textures/puffs.png',tx=>{DUST.tex=tx;DUST.u.value=1;for(const t of tornados){t.mat.map=tx;t.scud.material.map=tx}SKID.puffs.material.map=tx});
 function dustMat(size){
   const m=new THREE.PointsMaterial({size,map:DUST.tex,vertexColors:true,transparent:true,opacity:.75,depthWrite:false});
   m.onBeforeCompile=sh=>{sh.uniforms.uAtlas=DUST.u;
@@ -1376,7 +1461,7 @@ function dustMat(size){
     sh.fragmentShader='uniform float uAtlas;varying float vPf;\n'+sh.fragmentShader.replace('#include <map_particle_fragment>',`
       float an=fract(vPf)*6.2832;vec2 pc=mat2(cos(an),-sin(an),sin(an),cos(an))*(gl_PointCoord-0.5)+0.5;vec2 uv=vec2(pc.x,1.0-pc.y);
       if(uAtlas>0.5){float f=floor(vPf);uv=(uv+vec2(mod(f,2.0),1.0-floor(f/2.0)))*0.5;}
-      vec4 mt=texture2D(map,uv);diffuseColor.a*=mt.a;diffuseColor.rgb*=uAtlas>0.5?mix(0.8,1.0,mt.r):mt.r;`)};
+      vec4 mt=texture2D(map,uv);diffuseColor.a*=mt.a*(1.0-smoothstep(0.44,0.5,length(gl_PointCoord-0.5)));diffuseColor.rgb*=uAtlas>0.5?mix(0.8,1.0,mt.r):mt.r;`)};
   return m}
 // ---- Debris swarm: hundreds of tiny shingles, boards, leaves and clods tumbling round the base, all moved on the GPU (one draw per tornado).
 // Each bit has a field colour and a town colour; uTown fades between them by what the tornado is tearing through.
@@ -1474,7 +1559,7 @@ function makeTornado(ef,x,z,seed){
   ];
   // the 3D (raymarched) funnel for Fancy: same colours as the core, last in the list so morphFrom's layer indexes still match
   const c0=t.layers[0].m.material.uniforms;
-  t.layers.push({m:new THREE.Mesh(STORM_GEO,stormMat(0,{...sh,seed:s,base:t.base,vol:true,pad:1.5,wob:0,spin:1.3,dens:t.mega?3:t.rope?1.6:1.3,low:c0.uColLow.value.getHex(),high:c0.uColHigh.value.getHex()})),kind:'core',rs:1,vol:true});
+  t.layers.push({m:new THREE.Mesh(STORM_GEO,stormMat(0,{...sh,seed:s,base:t.base,vol:true,pad:1.5,wob:0,spin:1.3,dens:t.mega?3:t.rope?1.6:1.3,low:c0.uColLow.value.getHex(),high:c0.uColHigh.value.getHex()})),kind:'core',rs:1,vol:true});t.vol=t.layers[t.layers.length-1].m;
   // the rain curtain is split: its far wall (back faces) draws before the funnel, its near wall after, so rain behind never covers the funnel
   const rr=Math.random()*6.28;
   t.layers.forEach((L,i)=>{L.m.frustumCulled=false;L.m.renderOrder=L.back?.5:L.vol?2:2+i;L.m.rotation.y=L.kind==='rain'?rr:0;if(L.kind==='rain')L.m.material.side=L.back?THREE.BackSide:THREE.FrontSide});
@@ -1486,7 +1571,7 @@ function makeTornado(ef,x,z,seed){
   t.group=new THREE.Group();t.group.add(t.pts,t.specks,t.dbr,t.scud,...t.layers.map(L=>L.m),...t.subs.map(v=>v.m));t.group.position.set(x,0,z);scene.add(t.group);
   tornados.push(t);return t;
 }
-function disposeTornado(t){scene.remove(t.group);t.geo.dispose();t.mat.dispose();t.sgeo.dispose();t.smat.dispose();for(const L of t.layers)L.m.material.dispose();for(const v of t.subs)v.m.material.dispose();t.dbr.material.dispose();t.scud.geometry.dispose();t.scud.material.dispose()}
+function disposeTornado(t){dropHalf(t.vol);dropHalf(t.dbr);scene.remove(t.group);t.geo.dispose();t.mat.dispose();t.sgeo.dispose();t.smat.dispose();for(const L of t.layers)L.m.material.dispose();for(const v of t.subs)v.m.material.dispose();t.dbr.material.dispose();t.scud.geometry.dispose();t.scud.material.dispose()}
 function bendAt(t,h){const o=t.out||0,pw=Math.pow(h,t.bp),k=pw*t.r*t.bk*t.scale*(1+1.5*o),f=t.bf*(1+o);return [Math.sin(game.time*.55+t.seed+h*f)*k+t.lx*pw,Math.cos(game.time*.45+t.seed*1.3+h*f*.833)*k+t.lz*pw]} // keep in step with STORM_VERT
 function coreR(t){return t.r*t.scale*Math.max(t.grow,.001)}
 function updateTornadoVisual(t,dt){
@@ -1561,6 +1646,35 @@ function updateTornadoVisual(t,dt){
   if(t.dying)t.mat.opacity=.75*die;
   if(t.player)t.mat.opacity=.5;
 }
+// ---- Inflow: keeps TOR (the wind in the grass, field and tree shaders) up to date, and sends leaves, bits and low streaks of dust
+// skidding over the ground into the nearest tornado's base. They are spawned round you, where you can see them.
+function inflowAt(x,z){let sx=0,sz=0,b=null,bf=0;for(const T of TOR){if(T.w<.01)continue;const dx=T.x-x,dz=T.y-z,l=Math.max(.1,Math.hypot(dx,dz)),f=T.w*Math.pow(Math.max(0,1-l/T.z),1.3);
+    if(f>bf){bf=f;b=l}sx+=(dx+.45*dz)/l*f;sz+=(dz-.45*dx)/l*f}return [sx,sz,b]}
+const SKID={n:260,p:[],m:new THREE.InstancedMesh(SWARM_QUAD,new THREE.MeshLambertMaterial({side:THREE.DoubleSide}),260),o:new THREE.Object3D(),puffs:null};
+{const c=new THREE.Color();for(let i=0;i<SKID.n;i++){SKID.p.push({t:0});SKID.m.setColorAt(i,c.setHex([0x6b7a34,0x8a7a3a,0x9c8550,0x5a4632,0x7a5a2c,0x4a5e2a][i%6]))}
+  SKID.m.count=0;SKID.m.frustumCulled=false;scene.add(SKID.m);
+  const n=90,g=new THREE.BufferGeometry(),pf=new Float32Array(n);for(let i=0;i<n;i++)pf[i]=Math.floor(Math.random()*4)+Math.random();
+  g.setAttribute('position',new THREE.BufferAttribute(new Float32Array(n*3).fill(-999),3));g.setAttribute('color',new THREE.BufferAttribute(new Float32Array(n*4),4));g.setAttribute('pf',new THREE.BufferAttribute(pf,1));
+  const mt=dustMat(6);mt.opacity=.5;SKID.puffs=new THREE.Points(g,mt);SKID.puffs.frustumCulled=false;SKID.puffs.renderOrder=.8;SKID.puffs.userData.p=Array.from({length:n},()=>({t:0}));scene.add(SKID.puffs)}
+function updateInflow(dt){
+  const near=tornados.filter(t=>!t.dying||t.out<1).map(t=>[Math.hypot(t.x-camera.position.x,t.z-camera.position.z),t]).sort((a,b)=>a[0]-b[0]);
+  TOR.forEach((T,i)=>{const q=near[i];if(!q){T.w=0;return}const t=q[1];T.set(t.x,t.z,45+t.r*7,Math.min(1,.45+.11*t.fx)*t.grow*(t.dying?1-t.out:1))});
+  const C=ME||P,R0=ME?coreR(ME)*2+50:55,rate=ME?1:.7;let on=0;
+  const step=(q,pop)=>{ // one bit: born near you where the wind is strong enough, dragged in, gone when it reaches the funnel
+    if(q.t<=0){if(Math.random()>pop)return false;const a=Math.random()*6.283,d=R0*Math.sqrt(Math.random()),x=C.x+Math.cos(a)*d,z=C.z+Math.sin(a)*d,[ix,iz]=inflowAt(x,z);
+      if(Math.hypot(ix,iz)<.12||Math.abs(x)>HALF||Math.abs(z)>HALF)return false;Object.assign(q,{x,z,t:rand(1.4,3.2),t0:0,h:Math.random()*6.28,s:rand(.7,1.3),k:Math.random()})}
+    const [ix,iz,l]=inflowAt(q.x,q.z),m=Math.hypot(ix,iz);q.t-=dt;q.t0+=dt;if(m<.05||l<R0*.12){q.t=0;return false}
+    const v=(9+24*Math.min(1,m))*q.s/m;q.x+=ix*v*dt;q.z+=iz*v*dt;q.a=Math.atan2(ix,iz);q.f=Math.min(1,q.t0*3,q.t*2.5);return true};
+  if(TOR[0].w<.01){SKID.m.count=0;SKID.puffs.visible=false;for(const q of SKID.p)q.t=0;for(const q of SKID.puffs.userData.p)q.t=0;return}
+  const o=SKID.o,mx=quality==='high'?SKID.n:SKID.n/2;
+  for(let i=0;i<mx;i++){const q=SKID.p[i];if(!step(q,rate*dt*4))o.scale.setScalar(0);
+    else{const hop=Math.abs(Math.sin(q.t0*(5+q.k*5)+q.h));o.position.set(q.x,hAt(q.x,q.z)+.12+hop*hop*(.2+q.k*1.3),q.z);o.rotation.set(q.t0*(6+q.k*9),q.h+q.t0*4,q.t0*5);o.scale.set((.16+q.k*.22)*q.f*(ME?2:1),(.2+q.k*.35)*q.f*(ME?2:1),1)}
+    o.updateMatrix();SKID.m.setMatrixAt(i,o.matrix)}
+  SKID.m.count=mx;SKID.m.instanceMatrix.needsUpdate=true;
+  const A=SKID.puffs.geometry.attributes,ps=A.position.array,cs=A.color.array;SKID.puffs.visible=true;SKID.puffs.material.color.setScalar(NIGHT.lit);
+  SKID.puffs.userData.p.forEach((q,i)=>{if(!step(q,rate*dt*3)){ps[i*3+1]=-999;return}
+    ps[i*3]=q.x;ps[i*3+1]=hAt(q.x,q.z)+.9+q.k*.8;ps[i*3+2]=q.z;const g=.9+q.k*.2;cs[i*4]=.6*g;cs[i*4+1]=.53*g;cs[i*4+2]=.42*g;cs[i*4+3]=q.f*.55});
+  A.position.needsUpdate=A.color.needsUpdate=true}
 // the clear slot: a bright gap of sky wrapping round the back of the nearest tornado (where the rear downdraft clears the cloud)
 function updateSlot(){const u=skyMat.uniforms.uSlot.value;let best=null,bd=1e9;
   for(const t of tornados){if(t.dying||t.baby)continue;const d=Math.hypot(t.x-camera.position.x,t.z-camera.position.z);if(d<bd){bd=d;best=t}}
@@ -1675,7 +1789,7 @@ function capture(p,t,live){
   if((((p.kind==='pole'&&p.h>5)||p.kind==='lamp')&&Math.random()<(game.night?.8:.45))||p.kind==='transformer'||p.kind==='pylon')poleZap(p);
   if(p.kind==='tree'&&Math.random()<.65)leaveStump(p);
   if((p.kind==='pole'||p.kind==='lamp')&&Math.random()<.4){leanPole(p,t);return} // snapped and leaning, wires down
-  if(p.animal||['tree','hay','pole','lamp','fence','tractor','pickup','windmill','car','chaser','rig','pylon','transformer'].includes(p.kind)){p.inAir=true;addDebris(p.obj,t,p)}
+  if(p.animal||['tree','hay','pole','lamp','fence','tractor','pickup','windmill','car','chaser','boss','rig','pylon','transformer'].includes(p.kind)){p.inAir=true;addDebris(p.obj,t,p)}
   else{
     // break apart into big jagged chunks (sized to the building) that swirl around the tornado before flying off
     const mats=propMats(p);worldGrp.remove(p.obj);leaveWreck(p,mats);t.ate=game.time+15;
@@ -1955,7 +2069,8 @@ function drawMini(){
   for(const t of tornados){if(t.dying)continue;mctx.fillStyle=`rgba(255,82,64,${.35+.3*pulse})`;mctx.beginPath();mctx.arc(m(t.x),m(t.z),Math.max(8,coreR(t)*sc*2),0,6.283);mctx.fill();
     mctx.fillStyle='#fff';mctx.font='bold 18px Nunito,sans-serif';mctx.textAlign='center';mctx.textBaseline='middle';mctx.fillText('EF'+t.ef,m(t.x),m(t.z))}
   if(game.mode==='rampage'){for(const c of cars)if(c.p.alive){mctx.fillStyle='#e8e8e8';mctx.fillRect(m(c.p.x)-3,m(c.p.z)-3,6,6)}
-    for(const c of chasers)if(c.p.alive){mctx.fillStyle='#ffb41f';mctx.beginPath();mctx.arc(m(c.p.x),m(c.p.z),6,0,6.283);mctx.fill()}}
+    for(const c of chasers)if(c.p.alive){mctx.fillStyle='#ffb41f';mctx.beginPath();mctx.arc(m(c.p.x),m(c.p.z),6,0,6.283);mctx.fill()}
+    if(BOSS&&BOSS.p.alive){const x=m(BOSS.p.x),z=m(BOSS.p.z);mctx.fillStyle='#ff7a1a';mctx.strokeStyle='#000';mctx.lineWidth=2;mctx.fillRect(x-8,z-8,16,16);mctx.strokeRect(x-8,z-8,16,16)}}
   mctx.save();mctx.translate(m(P.x),m(P.z));mctx.rotate(Math.PI-P.h);mctx.fillStyle='#ffb41f';mctx.strokeStyle='#000';mctx.lineWidth=2;
   mctx.beginPath();mctx.moveTo(0,-12);mctx.lineTo(8,9);mctx.lineTo(0,4);mctx.lineTo(-8,9);mctx.closePath();mctx.fill();mctx.stroke();mctx.restore();
 }
@@ -1985,7 +2100,7 @@ function dmgPct(){return game.dmg/(totalValue*.45||1)}
 
 // ================= PLAYER =================
 function nearestTornado(){let best=null,bd=1e9;for(const t of tornados){if(t.dying)continue;const d=Math.hypot(P.x-t.x,P.z-t.z);if(d<bd){bd=d;best=t}}return [best,bd]}
-function placeTruckAtHQ(){P.x=HQ.x;P.z=HQ.z;P.h=Math.PI/2;P.speed=0;P.px=P.pz=0;P.tx=P.x-Math.sin(P.h)*(-truck.hitch+truck.L);P.tz=P.z-Math.cos(P.h)*(-truck.hitch+truck.L);truck.root.rotation.set(0,P.h,0);truck.root.position.y=0}
+function placeTruckAtHQ(){P.ride={};P.trRide={};P.jumpNear=false;P.x=HQ.x;P.z=HQ.z;P.h=Math.PI/2;P.speed=0;P.px=P.pz=0;P.tx=P.x-Math.sin(P.h)*(-truck.hitch+truck.L);P.tz=P.z-Math.cos(P.h)*(-truck.hitch+truck.L);truck.root.rotation.set(0,P.h,0);truck.root.position.y=0}
 function updatePlayer(dt){
   const v=VEH[game.veh],D=DIFF[game.diff];
   const [near,nd]=nearestTornado();
@@ -2000,7 +2115,8 @@ function updatePlayer(dt){
   if(T.stick){const jx=T.jx,jy=T.jy; // joystick: sideways steers (proportional), up drives, down brakes/reverses
     if(Math.abs(jx)>.12)st=clamp(-(jx-Math.sign(jx)*.12)/.6,-1,1);if(!thr&&Math.abs(jy)>.3)thr=jy<0?1:-1}
   const road=onRoad(P.x,P.z),maxS=road?v.max:v.max*.82;
-  if(thr>0)P.speed+=(P.speed<0?v.acc*2.4:v.acc)*dt;else if(thr<0)P.speed-=(P.speed>0?v.acc*2.4:v.acc*.7)*dt;else P.speed-=Math.sign(P.speed)*Math.min(Math.abs(P.speed),9*dt);
+  const flying=P.ride.air>0,airH=flying?P.ride.y-hAt(P.x,P.z):0;if(flying){thr=0;st*=.35} // no grip in the air
+  if(flying);else if(thr>0)P.speed+=(P.speed<0?v.acc*2.4:v.acc)*dt;else if(thr<0)P.speed-=(P.speed>0?v.acc*2.4:v.acc*.7)*dt;else P.speed-=Math.sign(P.speed)*Math.min(Math.abs(P.speed),9*dt);
   if(P.speed>maxS)P.speed=Math.max(maxS,P.speed-25*dt);P.speed=Math.max(P.speed,-v.max*.35);
   P.steerVis=lerp(P.steerVis,st,1-Math.exp(-9*dt));
   P.h+=P.steerVis*v.turn*dt*clamp(P.speed/7,-1,1)/(1+Math.abs(P.speed)/90);
@@ -2024,7 +2140,7 @@ function updatePlayer(dt){
   P.thudCd-=dt;P.mooCd-=dt;
   // The truck is two circles (nose and tail). Square buildings (hx/hz) collide as boxes, the rest as circles.
   // Push out of the wall, cancel only the wind push and speed that go INTO it, so you can always slide or drive away.
-  for(const off of [1.9,-1.9])for(const p of solids){if(!p.alive)continue;const TR=1.7,cx=P.x+fx*off,cz=P.z+fz*off,dx=cx-p.x,dz=cz-p.z;let nx,nz,pen;
+  for(const off of [1.9,-1.9])for(const p of solids){if(!p.alive||airH>p.h)continue;const TR=1.7,cx=P.x+fx*off,cz=P.z+fz*off,dx=cx-p.x,dz=cz-p.z;let nx,nz,pen;
     if(p.hx){const ix=p.hx-Math.abs(dx),iz=p.hz-Math.abs(dz);
       if(ix>0&&iz>0){if(ix<iz){nx=Math.sign(dx)||1;nz=0;pen=ix+TR}else{nx=0;nz=Math.sign(dz)||1;pen=iz+TR}} // centre inside: shortest way out
       else{const ex=dx-clamp(dx,-p.hx,p.hx),ez=dz-clamp(dz,-p.hz,p.hz),d=Math.hypot(ex,ez);if(d>=TR)continue;nx=ex/d;nz=ez/d;pen=TR-d}}
@@ -2034,7 +2150,7 @@ function updatePlayer(dt){
     const head=-(fx*nx+fz*nz)*Math.sign(P.speed); // 1 = driving straight into the wall
     if(head>0){if(Math.abs(P.speed)>6&&head>.5&&P.thudCd<=0){SFX.thud();P.thudCd=.5}P.speed*=1-.5*head}}
   for(const p of props){
-    if(!p.alive||p.inAir||p.solid)continue;const dx=p.x-P.x,dz=p.z-P.z,d2=dx*dx+dz*dz;if(d2>9)continue;
+    if(airH>1.5||!p.alive||p.inAir||p.solid)continue;const dx=p.x-P.x,dz=p.z-P.z,d2=dx*dx+dz*dz;if(d2>9)continue;
     if(p.kind==='tree'&&!p.fallen&&Math.abs(P.speed)>4){p.fallen=true;p.fallT=0;p.obj.rotation.y=P.h+(P.speed<0?Math.PI:0);SFX.crack();P.speed*=.85}
     else if((p.kind==='pole'||p.kind==='fence'||p.kind==='lamp')&&!p.fallen&&Math.abs(P.speed)>4){unfreeze(p);p.fallen=true;p.fallT=0;p.obj.rotation.order='YXZ';p.obj.rotation.y=P.h;SFX.crack();P.speed*=.8;if(p.kind==='lamp')poleZap(p)}
     else if(p.kind==='hay'||p.animal){unfreeze(p);const d=Math.sqrt(d2)||.01;p.x=P.x+dx/d*3;p.z=P.z+dz/d*3;p.obj.position.set(p.x,hAt(p.x,p.z),p.z);if(p.kind==='hay')p.obj.rotation.y+=.3;if(p.animal&&P.mooCd<=0){SFX[p.kind==='pig'?'oink':p.kind==='horse'?'neigh':'moo']();P.mooCd=2}}
@@ -2052,32 +2168,54 @@ function updatePlayer(dt){
       for(let i=0;i<7;i++){const a=Math.random()*6.283;spark(P.tx+rand(-.5,.5),hAt(P.tx,P.tz)+truck.sprayY,P.tz+rand(-.5,.5),Math.cos(a)*rand(1,5)+(near.x-P.tx)*.3,rand(16,30),Math.sin(a)*rand(1,5)+(near.z-P.tz)*.3,rand(1.2,1.8),.45,.7,1,2)}
       if(near.power<=0)killTornado(near)}
   }
-  updateProbes(dt);updateDrone(dt);updateWade(dt,fx,fz);
+  updateProbes(dt);updateDrone(dt);if(!flying)updateWade(dt,fx,fz);
   // refill zones
   let inZone=false;for(const z of zones)if(Math.hypot(P.x-z.x,P.z-z.z)<z.r)inZone=true;
   if(inZone&&P.probes<3){P.probes=3;$('probeN').textContent=3}
   if(inZone){const before=P.hp+P.tank+P.fw;P.hp=Math.min(100,P.hp+40*dt);P.tank=Math.min(v.tank,P.tank+45*dt);P.fw=Math.min(v.fw,P.fw+4*dt);
     if(P.hp+P.tank+P.fw>before+.01){P.refillMsg-=dt;if(P.refillMsg<=0){SFX.refill();P.refillMsg=.5}}}
   if(wind<.05){P.hp=Math.min(100,P.hp+(game.diff==='rookie'?5:2)*dt);P.tank=Math.min(v.tank,P.tank+(game.diff==='rookie'?3:1)*dt)}
-  if(P.hp<=0){P.hp=0;P.wreck={t:0,y:0,vy:24,sx:rand(-5,5),sz:rand(-6,6)};toast('TRUCK WRECKED!\nTowing you back to HQ…',3,3);SFX.wreck();P.speed=0;P.px=P.pz=0}
+  if(P.hp<=0){P.hp=0;P.wreck={t:0,y:0,vy:24,sx:rand(-5,5),sz:rand(-6,6)};toast('TRUCK WRECKED!\nTowing you back to HQ…',3,3);SFX.wreck();P.speed=0;P.px=P.pz=0;P.ride={};P.trRide={}}
   // model
   const lift=inCore?Math.max(0,inCore.fx*.45-v.weight)*1.2:0;
-  const gyT=wadeH(P.x,P.z);truck.root.position.set(P.x,gyT+lift*(.6+.4*Math.sin(game.time*7)),P.z);
+  const air=ride(P.ride,wadeH(P.x,P.z),rampH(P.x,P.z)>.3,Math.abs(P.speed),dt),gyT=P.ride.y;
+  if(P.ride.air&&near&&nd<coreR(near)*4)P.jumpNear=true;
+  truck.root.position.set(P.x,gyT+lift*(.6+.4*Math.sin(game.time*7)),P.z);
   {const fx2=Math.sin(P.h),fz2=Math.cos(P.h),hf=wadeH(P.x+fx2*2.4,P.z+fz2*2.4),hb=wadeH(P.x-fx2*2.4,P.z-fz2*2.4),hl=wadeH(P.x+fz2*1.2,P.z-fx2*1.2),hr=wadeH(P.x-fz2*1.2,P.z+fx2*1.2);
-   P.slopeP=lerp(P.slopeP||0,-Math.atan2(hf-hb,4.8),1-Math.exp(-10*dt));P.slopeR=lerp(P.slopeR||0,Math.atan2(hl-hr,2.4),1-Math.exp(-10*dt));}
+   const up=P.ride.air>0; // in the air the nose follows the arc
+   P.slopeP=lerp(P.slopeP||0,up?-.8*Math.atan2(P.ride.vy,Math.max(8,Math.abs(P.speed)))*(Math.sign(P.speed)||1):-Math.atan2(hf-hb,4.8),1-Math.exp(-(up?5:10)*dt));P.slopeR=lerp(P.slopeR||0,up?0:Math.atan2(hl-hr,2.4),1-Math.exp(-10*dt));}
+  if(air)landJump(air);
   const roll=-P.steerVis*P.speed*.004+(inCore?Math.sin(game.time*17)*.04*inCore.fx/v.weight:0);
   truck.root.rotation.set(P.slopeP-thr*.02*Math.sign(P.speed||1)+(road?0:Math.sin(game.time*22)*.008*Math.min(1,Math.abs(P.speed)/20)),P.h,roll+P.slopeR);
   flashBar();for(const w of truck.wheels)w.rotation.x+=P.speed*dt/.6;for(const s of truck.steer)s.rotation.y=P.steerVis*truck.steerMax;
-  updateTrailer();
+  updateTrailer(dt);
   P.wind=wind;P.inCore=inCore;
   return [near,nd];
 }
-function updateTrailer(){
+function updateTrailer(dt=0){
   const fx=Math.sin(P.h),fz=Math.cos(P.h);const hx=P.x+fx*truck.hitch,hz=P.z+fz*truck.hitch;
   let vx=hx-P.tx,vz=hz-P.tz;const d=Math.hypot(vx,vz)||1;vx/=d;vz/=d;P.tx=hx-vx*truck.L;P.tz=hz-vz*truck.L;
-  const gyTr=wadeH(P.tx,P.tz);truck.tr.position.set(P.tx,gyTr+(P.wreck?Math.max(0,P.wreck.y*.4):0),P.tz);truck.tr.rotation.order='YXZ';truck.tr.rotation.y=Math.atan2(vx,vz);truck.tr.rotation.x=-Math.atan2(wadeH(hx,hz)-gyTr,truck.L)*.8;
+  ride(P.trRide,wadeH(P.tx,P.tz),rampH(P.tx,P.tz)>.3,Math.abs(P.speed),dt);if(P.wreck)P.trRide.y=wadeH(P.tx,P.tz);const gyTr=P.trRide.y,hy=P.wreck?wadeH(hx,hz):Math.max(wadeH(hx,hz),P.ride.y??0);truck.tr.position.set(P.tx,gyTr+(P.wreck?Math.max(0,P.wreck.y*.4):0),P.tz);truck.tr.rotation.order='YXZ';truck.tr.rotation.y=Math.atan2(vx,vz);truck.tr.rotation.x=-Math.atan2(hy-gyTr,truck.L)*.8;
   for(const w of truck.trWheels)w.rotation.x+=P.speed*.016/.55;
 }
+// ---- Jumps. ride() moves something over the ground: it follows it, but where a dirt jump drops away under it, it keeps its upward speed and
+// flies (o.air = seconds in the air). Only the dirt jumps launch you, so normal driving over hills is unchanged. Returns the air time on landing.
+function ride(o,gy,onRamp,sp,dt){
+  if(o.y===undefined||dt<=0){o.y=o.y??gy;return 0}
+  if(!o.air){const vg=(gy-o.y)/dt;
+    if(o.ramp&&o.vy-vg>3){o.air=dt;o.y+=o.vy*dt}
+    else{o.vy=onRamp?Math.max(Math.min(vg,sp*.32),(o.vy||0)-40*dt):0;o.y=gy}
+    o.ramp=onRamp;return 0}
+  o.air+=dt;o.vy-=20*dt;o.y+=o.vy*dt;if(o.y>gy)return 0;
+  const a=o.air;o.y=gy;o.air=0;o.vy=0;o.ramp=false;return a}
+// Points for a jump: air time, wheels straight on landing, and being near a tornado. They go in the garage bank like all points.
+function landJump(air){const fx=Math.sin(P.h),fz=Math.cos(P.h);SFX.thud();boomShake=Math.max(boomShake,Math.min(.5,air*.35));
+  for(let i=0;i<40;i++){const a=Math.random()*6.283;spark(P.x+Math.cos(a)*2,hAt(P.x,P.z)+.3,P.z+Math.sin(a)*2,Math.cos(a)*rand(3,8)+fx*4,rand(1,5),Math.sin(a)*rand(3,8)+fz*4,rand(.4,.8),.42,.33,.22,-10)}
+  if(air<.35){P.jumpNear=false;return}
+  let pts=Math.round(air*10)*10,msg=`${air>=1.3?'HUGE AIR':air>=.8?'BIG AIR':'NICE JUMP'}! ${air.toFixed(1)} s`;
+  if(Math.abs(P.steerVis)<.35){pts+=50;msg+='\nCLEAN LANDING!'}
+  if(P.jumpNear){pts+=250;msg+='\nTORNADO JUMP!'}
+  P.jumpNear=false;P.jumps=(P.jumps||0)+1;game.score+=pts;toast(msg+` +${pts}`,2.2,2);if(pts>=250)SFX.win();else SFX.refill()}
 function updateFallen(dt){for(const p of props){if(p.fallen&&p.fallT!==undefined&&p.fallT<1&&!p.inAir){p.fallT=Math.min(1,p.fallT+dt*2.2);p.obj.rotation.x=p.fallT*p.fallT*Math.PI*.47}}}
 
 // ================= CAMERA =================
@@ -2205,7 +2343,7 @@ function startRampage(){
   showDash(false);setModeUI();initAudio();clearDynamic();buildWorld(1337);
   if(truck){scene.remove(truck.root,truck.tr);truck=null}
   for(const p of props)if(p.kind==='hq')p.tough=5;
-  dropCell();Object.assign(R_ST,{fish:0,fishT:0,toldFish:false,rivalT:60,rivalWarn:0,hailT:rand(30,50),hailOn:0,hailK:0,pow:null,hay:0,babyCd:0,throwCd:0,str:100,toldFight:false,zoom:0,level:game.rSize==='grow'?0:Math.max(0,RAMP.ladder.indexOf(+game.rSize)),mass:0,boost:100,roarCd:0,guide:null,guideT:0,strongT:0,won:false,carT:0,chaserT:12,toldChasers:false});
+  dropCell();Object.assign(R_ST,{fish:0,fishT:0,toldFish:false,rivalT:60,rivalWarn:0,hailT:rand(30,50),hailOn:0,hailK:0,pow:null,hay:0,babyCd:0,throwCd:0,str:100,toldFight:false,zoom:0,level:game.rSize==='grow'?0:Math.max(0,RAMP.ladder.indexOf(+game.rSize)),mass:0,boost:100,roarCd:0,guide:null,guideT:0,strongT:0,won:false,carT:0,chaserT:12,bossT:25,toldChasers:false});
   R_ST.townAll=props.filter(p=>p.solid&&p.x>TOWN.x0&&p.x<TOWN.x1&&p.z>TOWN.z0&&p.z<TOWN.z1);
   // touch down in farm country north-west of HQ
   ME=makeTornado(RAMP.ladder[R_ST.level],-95,95);ME.player=true;ME.heading=-Math.PI/4;ME.pSpeed=0;R_ST.camYaw=ME.heading;makeCell();
@@ -2222,6 +2360,7 @@ function rampEat(p){
   const m=massOf(p);R_ST.mass+=m;game.kills++;game.score+=Math.round(m*10);if(game.fight)R_ST.str=Math.min(100,R_ST.str+m*2.5);
   if(p.kind==='gas')givePower('fire',20);else if(p.kind==='plant')givePower('zap',25);else if(p.kind==='transformer'||p.kind==='pylon')givePower('zap',10);
   else if(p.kind==='hay'&&++R_ST.hay>=6&&!R_ST.pow){R_ST.hay=0;givePower('hay',15)}
+  if(p.kind==='boss'){game.score+=500;toast('YOU ATE THE BOSS CHASER!\n+500',2.8,3);SFX.win();boomShake=Math.max(boomShake,.6)}
   if(p.kind==='chaser'){game.score+=100;toast('GOTCHA!\nStorm chaser sucked up!',1.8,1)}
   const L=R_ST.level;if(game.rSize==='grow'&&L<RAMP.ladder.length-1&&R_ST.mass>=RAMP.need[L+1])setTimeout(()=>{if(ME&&R_ST.level===L)levelUp()},0);
   if(!R_ST.won&&R_ST.townAll.length&&R_ST.townAll.every(q=>!q.alive||q===p))setTimeout(townFlattened,1800);
@@ -2313,7 +2452,7 @@ function updateMe(dt){
     R_ST.roarCd=6;game.flash=1.2;SFX.thunder(1);boomShake=Math.max(boomShake,1.1);const Rr=coreR(t)*2.8;let n=0;
     for(const p of props){if(!p.alive||p.inAir||p.tough>t.ef)continue;if(Math.hypot(p.x-t.x,p.z-t.z)<Rr+p.r*.5){capture(p,t,true);n++}}
     for(let i=0;i<60;i++){const a=Math.random()*6.283;spark(t.x+Math.cos(a)*Rr,2,t.z+Math.sin(a)*Rr,-Math.cos(a)*20,rand(4,12),-Math.sin(a)*20,1,.6,.8,1,0)}
-    toast(n?`ROAR!  ×${n}`:'ROAR!',1.2,1);
+    if(!roarBoss(Rr))toast(n?`ROAR!  ×${n}`:'ROAR!',1.2,1);
   }
   // "too strong" hint when you bump something you can't wreck yet
   R_ST.strongT-=dt;
@@ -2473,6 +2612,45 @@ function spawnChaser(){
     v.root.rotation.y=c.h;chasers.push(c);
     if(!R_ST.toldChasers){R_ST.toldChasers=true;toast(game.fight?'STORM CHASERS!\nThey want to stop you!':'STORM CHASERS!\nThey can\'t stop you. Suck \'em up!',3,2)}return c}
 }
+// ---- Boss chaser (EF4 and up): a giant armoured truck that drives up, drops four ground anchors and can't be sucked up. ROAR near it
+// snaps the anchors; it then slides toward you for 9 s and can be eaten (a big jump in size). If you miss it, it drives off and tries again.
+// Harmless when chasers are JUST WATCHING; in FIGHT BACK it drains you twice as fast as a normal chaser while anchored.
+let BOSS=null;
+function bossTruck(){const root=new THREE.Group(),wheels=[],legs=[],dk=0x2b2f35,hull=0x59616c,or=0xff7a1a;
+  box(3.6,.7,10,dk,0,1.5,0,root);box(4.2,1.7,7,hull,0,2.7,-1.2,root);const nose=box(4.1,1.3,3.4,hull,0,2.3,3.6,root);nose.rotation.x=.3;
+  box(3.4,1.3,3.2,hull,0,4.1,.4,root);box(3.44,.55,2.6,0x9fd4e8,0,4.25,.5,root);box(3.0,.5,.1,0x9fd4e8,0,4.25,2.02,root);
+  for(const x of [-2.14,2.14]){box(.08,.5,6.8,or,x,3.1,-1.2,root);box(.3,1.3,8.6,dk,x,1.4,0,root)} // stripe and side skirts
+  box(3.6,.35,.6,dk,0,1.3,5.1,root);for(const x of [-1.3,1.3])box(.7,.35,.1,0xfff3c8,x,1.65,5.35,root);
+  box(2.6,.25,.35,0xffc21a,0,4.9,1.2,root);cyl(.12,3,0x9aa4ad,-1.1,6,-1.6,root);const dish=box(1.8,.9,.15,0xd8d4cc,-1.1,7.4,-1.6,root); // light bar, radar mast
+  cyl(1.05,3,or,.7,4.3,-3.1,root).rotation.x=Math.PI/2; // absorber tank
+  for(const x of [-1.95,1.95])for(const z of [3.1,-1,-3.6]){const w=new THREE.Group();w.position.set(x,1.05,z);const ty=mesh(CYL,0x17181a,1.05,.8,1.05,0,0,0,w);ty.rotation.z=Math.PI/2;const hb=mesh(CYL,or,.45,.84,.45,0,0,0,w);hb.rotation.z=Math.PI/2;root.add(w);wheels.push(w)}
+  for(const x of [-1,1])for(const z of [2.2,-4.4]){const l=new THREE.Group();l.position.set(x*2.9,1.9,z);box(1.7,.35,.5,or,-x*.6,.5,0,l);cyl(.2,2.6,0xb9c0c6,0,-.5,0,l);mesh(CYL,dk,.7,.25,.7,0,-1.8,0,l);root.add(l);legs.push(l)}
+  root.scale.setScalar(1.5);return {root,wheels,legs,dish}}
+function bossLegs(b,k){b.k=k;for(const l of b.legs)l.position.y=1.9+(1-k)*1.7} // k: 0 folded, 1 down
+function updateBoss(dt){
+  if(!BOSS){if(R_ST.level<3||game.state!=='play'||ME.grow<1||(R_ST.bossT-=dt)>0)return;
+    for(let i=0;i<40&&!BOSS;i++){const a=Math.random()*6.283,d=rand(170,240),x=ME.x+Math.cos(a)*d,z=ME.z+Math.sin(a)*d;if(Math.abs(x)>HALF-30||Math.abs(z)>HALF-30||!farFromSolids(x,z,7)||lakeD(x,z)<10)continue;
+      const v=bossTruck();addCarLights(v.root);const p=addProp(v.root,x,z,{kind:'boss',r:5.5,value:1,h:8,tough:99});BOSS={...v,p,h:Math.atan2(ME.x-x,ME.z-z),speed:0,st:'drive',t:0,k:0,tell:0,fwT:3,scan:0};bossLegs(BOSS,0)}
+    if(BOSS){toast('BOSS CHASER!\nIt anchors itself to the ground. ROAR to pull it loose!',3.6,3);SFX.horn();SFX.siren()}else R_ST.bossT=2;return}
+  const b=BOSS,p=b.p;if(!p.alive){BOSS=null;R_ST.bossT=75;return}
+  const Rc=coreR(ME),dx=ME.x-p.x,dz=ME.z-p.z,d=Math.hypot(dx,dz)||1,L=R_ST.level;b.t+=dt;b.tell-=dt;b.dish.rotation.y+=dt*2;
+  p.m=game.rSize==='grow'&&L<RAMP.ladder.length-1?Math.round((RAMP.need[L+1]-RAMP.need[L])*.6):50; // worth 60% of a level
+  if(b.st==='drive'){bossLegs(b,Math.max(0,b.k-dt*2));const want=Math.atan2(dx,dz);let dh=want-b.h;dh=Math.atan2(Math.sin(dh),Math.cos(dh));b.h+=clamp(dh,-1.3*dt,1.3*dt);
+    b.speed=lerp(b.speed,21,1-Math.exp(-dt));if(d<Rc*1.9+14){b.st='anchor';b.t=0;b.speed=0;SFX.wreck();boomShake=Math.max(boomShake,.35);
+      for(let i=0;i<50;i++){const a=Math.random()*6.283;spark(p.x+Math.cos(a)*4,hAt(p.x,p.z)+.4,p.z+Math.sin(a)*4,Math.cos(a)*rand(3,9),rand(2,7),Math.sin(a)*rand(3,9),rand(.5,1),.5,.42,.3,-10)}}
+    const o={x:p.x+Math.sin(b.h)*b.speed*dt,z:p.z+Math.cos(b.h)*b.speed*dt};pushOut(o,5);p.x=clamp(o.x,-HALF+12,HALF-12);p.z=clamp(o.z,-HALF+12,HALF-12)}
+  else if(b.st==='anchor'){bossLegs(b,Math.min(1,b.k+dt*4));if((b.fwT-=dt)<=0){b.fwT=rand(1.5,3);burst(ME.x+rand(-Rc,Rc),rand(25,50),ME.z+rand(-Rc,Rc),Math.random())}
+    if(game.fight&&d<Rc*2.6+14)fightDrain(b,d,dt*2);
+    if(d<Rc*1.2+4&&b.tell<=0){b.tell=5;toast('IT\'S ANCHORED DOWN!\nROAR to pull it loose!',2,2)}
+    if(d>Rc*3.5+40){b.st='drive';b.t=0}}
+  else{bossLegs(b,Math.max(0,b.k-dt*5));const v=Math.min(26,6+b.t*7)*dt;p.x+=dx/d*v;p.z+=dz/d*v;b.h+=dt*2.2;b.speed=-14; // loose: spinning, dragged in
+    if(Math.random()<.6)spark(p.x+rand(-3,3),hAt(p.x,p.z)+.4,p.z+rand(-3,3),-dx/d*8+rand(-3,3),rand(2,6),-dz/d*8+rand(-3,3),.6,1.4,.8,.3,-12);
+    if(b.t>9){b.st='drive';b.t=0;p.tough=99;b.speed=0}}
+  const wob=b.st==='loose'?Math.sin(b.t*11)*.12:0,ax=Math.sin(b.h),az=Math.cos(b.h),pit=-Math.atan2(hAt(p.x+ax*4,p.z+az*4)-hAt(p.x-ax*4,p.z-az*4),8);
+  p.obj.rotation.order='YXZ';p.obj.position.set(p.x,hAt(p.x,p.z)+Math.abs(wob)*3,p.z);p.obj.rotation.set(pit,b.h,wob);for(const w of b.wheels)w.rotation.x+=b.speed*dt/1.2}
+function roarBoss(Rr){const b=BOSS;if(!b||!b.p.alive||b.st==='loose'||Math.hypot(b.p.x-ME.x,b.p.z-ME.z)>Rr*1.15+6)return false;
+  b.st='loose';b.t=0;b.p.tough=1;SFX.boom(.7);SFX.crack();toast('ANCHORS SNAPPED!\nGobble it up!',2,3);const y=hAt(b.p.x,b.p.z);
+  for(let i=0;i<70;i++){const a=Math.random()*6.283;spark(b.p.x+Math.cos(a)*4,y+1,b.p.z+Math.sin(a)*4,Math.cos(a)*rand(4,14),rand(5,16),Math.sin(a)*rand(4,14),rand(.6,1.3),1.6,1,.4,-14)}return true}
 function farFromSolids(x,z,r){for(const p of solids){if(!p.alive)continue;const dx=x-p.x,dz=z-p.z;if(p.hx?Math.abs(dx)<p.hx+r&&Math.abs(dz)<p.hz+r:Math.hypot(dx,dz)<p.r+r)return false}return true}
 function pushOut(o,r){ // keep a moving car out of buildings
   for(const p of solids){if(!p.alive)continue;const dx=o.x-p.x,dz=o.z-p.z;
@@ -2522,7 +2700,7 @@ function updateRampHUD(){
   else{arrow.style.opacity=.25;$('nearest').textContent='Smash anything!'}
 }
 function rampUpdate(dt){
-  updateMe(dt);updateRival(dt);updateSpout(dt);commonUpdate(dt,true);updateTraffic(dt);updateChasers(dt);updateRampCamera(dt);
+  updateMe(dt);updateRival(dt);updateSpout(dt);commonUpdate(dt,true);updateTraffic(dt);updateChasers(dt);updateBoss(dt);updateRampCamera(dt);
   sun.position.set(ME.x+60,100,ME.z+40);sun.target.position.set(ME.x,0,ME.z);
   toastT-=dt;if(toastT<=0)$('toast').classList.remove('show');
   if((hudFrame++&1)===0)updateRampHUD();
@@ -2547,7 +2725,7 @@ function commonUpdate(dt,live){
   NIGHT.lit=game.night?.14+game.flash*.9:1;
   updateTornados(dt,live);updateDebris(dt);updateCows(dt);updateRockets(dt);updateSparks(dt);updateFallen(dt);
   for(const s of spinners){if(s.userData.spinZ)s.rotation.z-=dt*3;else s.rotation.y+=dt*1.2}
-  updateFire(dt);updateSteam(dt);updateLake(dt);
+  updateFire(dt);updateSteam(dt);updateLake(dt);updateInflow(dt);
   for(const z of zones){z.ring.material.opacity=.6+.35*Math.sin(game.time*4);z.beam.material.opacity=.18+.1*Math.sin(game.time*3);z.beam.visible=!(game.state!=='menu'&&Math.hypot(P.x-z.x,P.z-z.z)<z.r+6)}
   
   // storm mood
@@ -2635,7 +2813,7 @@ function clearDynamic(){
   for(const b of bolts)scene.remove(b.line);bolts=[];
   for(const f of FISH)scene.remove(f.m);FISH.length=0;
   for(const q of PROBES)scene.remove(q.m);PROBES.length=0;DRONE.st='home';DRONE.cd=0;DRONE.m.visible=false;
-  ME=null;cars=[];chasers=[];tips.length=0;clearClear();dropCell();
+  ME=null;BOSS=null;cars=[];chasers=[];tips.length=0;clearClear();dropCell();
 }
 function setupMenuScene(){clearDynamic();buildWorld(1337);P.x=40;P.z=-30;const t=spawnTornado(3,true);t.x=60;t.z=-40;t.age=10}
 function startGame(){
@@ -2704,6 +2882,11 @@ document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{game.mode=b.data
   $('menu').classList.toggle('rampage',game.mode==='rampage');$('startBtn').textContent=game.mode==='rampage'?'START RAMPAGE':'START CHASING'});
 document.querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>applyQuality(b.dataset.q));applyQuality(qMode);
 renderGarage();$('camBtn').onclick=toggleView;$('tl').onclick=()=>{fpsOn=!fpsOn;$('fpsRow').style.display=fpsOn?'':'none';showFps()};$('startBtn').onclick=startGame;$('againBtn').onclick=startGame;$('menuBtn').onclick=toMenu;$('quitBtn').onclick=toMenu;$('resumeBtn').onclick=togglePause;$('keepBtn').onclick=()=>{$('over').classList.add('hidden');game.state='play';last=performance.now();if(AU.ctx)AU.ctx.resume()};$('pauseBtn').onclick=togglePause;
+
+// Home Screen app: sw.js keeps a copy of everything the game loads, so it also starts with no internet. The first visit loads before the
+// worker is in charge, so hand it the list of what has been loaded so far (again after a while, for models that come in late).
+if('serviceWorker' in navigator&&isSecureContext)addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').then(()=>navigator.serviceWorker.ready).then(r=>{
+  const send=()=>r.active&&r.active.postMessage([location.href.split(/[?#]/)[0],new URL('./',location).href,...performance.getEntriesByType('resource').map(e=>e.name)]);for(const s of [0,6,30])setTimeout(send,s*1000)}).catch(()=>{})});
 
 setupMenuScene();
 requestAnimationFrame(frame);

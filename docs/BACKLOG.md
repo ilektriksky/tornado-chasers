@@ -5,24 +5,19 @@ When the owner picks, tables or turns down an idea, move it here and add the dat
 
 ## Picked (to build next)
 
-Nothing right now: the realistic tornado round has shipped.
+Nothing right now: the 2026-12-22 round has shipped.
 
 ## Candidates (offered, not picked yet)
 
 | Idea | What it is | Kind | Offered |
 |---|---|---|---|
-| Wind pulling toward the tornado | Crops and grass bend toward a nearby tornado in rippling waves, trees lean and shake, dust and leaves skid across roads, dust streamers run into the base. *Recommended next (graphics).* | Graphics | 2026-12-12 |
-| Jumps and stunts | Dirt ramps around the county; air time, clean landings and jumping near a tornado score bonus points for the garage. *Recommended next (fun).* | Fun | 2026-12-12 |
 | Sunset storms | A SUNSET choice beside Day/Night: low sun behind the storm, orange and pink glow under the clouds, the tornado black against it with golden rims, long shadows. | Graphics | 2026-12-12 |
 | Weather radio and radar | A storm-radio voice (browser `speechSynthesis`, no audio files) calls out warnings; a mini radar shows the storm in green/yellow/red with a hook echo. | Fun | 2026-12-12 |
 | Golden cow hunt | 10 golden cows hidden around the map; finding all unlocks gold paint. Tornadoes can fling them somewhere new. | Fun | 2026-12-12 |
 | Rain on the camera, mud spray | Drops land on the screen, slide and blur, heavier inside the rain curtain; tyres throw mud on dirt and spray on wet roads. | Graphics | 2026-12-12 |
 | Hail | Hail bursts bounce off roads and drum on the truck roof; small dents. Rookie: no damage. Rampage: bigger tornado, bigger hail. | Fun | 2026-12-12 |
-| Half-size 3D tornado | Draw the 3D funnel and debris cloud at half resolution and stretch them back up; they are soft clouds, so it looks the same and costs about a quarter. *Recommended (speed).* | Speed | 2026-12-22 |
 | Ground patches only | When a tornado scars the ground, upload only the changed patch of the 1024px ground picture instead of the whole thing every 0.3 s. | Speed | 2026-12-22 |
-| Boss chaser (Rampage) | From EF4, a giant armoured chase truck with ground anchors drives out; it can't be sucked up until you ROAR it loose. Eating it is worth a big jump. *Recommended (Be the Tornado).* | Fun | 2026-12-22 |
 | Controller support | Play with an Xbox/PlayStation/Switch controller (Gamepad API) on a computer or iPad. Also a first step toward two players. *Recommended (general).* | General | 2026-12-22 |
-| Home Screen app | Add to the iPhone Home Screen and it opens full screen like a real app, with an icon, no Safari bars, and works offline after the first play. | General | 2026-12-22 |
 | Muddy, dented truck | Mud builds up from driving fields, rain washes some off; debris hits leave dents, scratches, a cracked windshield. HQ washes and fixes it. | Graphics | 2026-12-12 |
 
 ## Roadmap (agreed direction, not scheduled)
@@ -46,6 +41,7 @@ Nothing right now: the realistic tornado round has shipped.
 
 | Date | What |
 |---|---|
+| 2026-12-22 | Half-size 3D tornado (AUTO; about a quarter of the drawing cost, same look), wind pulling toward tornadoes (grass, trees, fields, skidding leaves and dust), dirt jumps with stunt points, boss chaser in Be the Tornado, Home Screen app that works offline; phone HUD no longer hides View under ABSORB |
 | 2026-12-16 | Touchdown and life cycle (dust whirl first, the funnel lowers in stages, swells and narrows, lifts now and then), haze (thicker low, bluish far, warm toward the sun) with distant rain shafts; Rampage hail is now occasional hailstorms of grey ice over a wide patch (it was constant, narrow and glowing); cooling-tower steam no longer glows through fog |
 | 2026-12-15 | Realistic tornado: 3D debris cloud coloured by the ground (Fancy), a wall cloud that turns and breathes with scud and a tail cloud, a bright clear slot behind the tornado, and funnel lighting (white with the sun behind you, a silhouette when backlit) with spiral bands and a sheath |
 | 2026-12-13 | Sprint polish: the truck fords the lake with a splash and spray, fish land on roofs, multi-vortex sub-funnels darker and bending with the tornado, dashcam shows the hood on every truck (driver's side view) |
