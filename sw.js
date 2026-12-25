@@ -21,7 +21,8 @@ self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET' || !ours(req.url)) return;
   if (req.mode === 'navigate') {
-    e.respondWith(fetch(req).then(res => keep(req, res)).catch(async () =>
+    // no-cache: ask the server every time; GitHub Pages lets browsers reuse a page for 10 minutes, which hid new versions
+    e.respondWith(fetch(req, { cache: 'no-cache' }).then(res => keep(req, res)).catch(async () =>
       (await caches.match(req, { ignoreSearch: true, ignoreVary: true })) || (await caches.match(self.registration.scope)) || Response.error()));
     return;
   }

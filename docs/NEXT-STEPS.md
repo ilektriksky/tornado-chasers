@@ -9,7 +9,7 @@ The ten-feature sprint picked on 2026-12-13 has shipped (see **Shipped** in [BAC
 - Play-test with the kids and ask what they think of: the rival tornado (too hard to run from when it's bigger?), the waterspout and fish, the probes and drone (do they use them?), the dashcam view, and FIGHT BACK (tune `fightDrain`).
 - Look at the new tornado look on a real screen (debris cloud, scud, clear slot, sunlit funnel, touchdown, lifting, haze and rain shafts) and ask the kids if it looks more real. Tune `DBR` colours and debris density if it's too dark or too blobby.
 - Check on the iPhone 17 Pro Max: tap the score box to see SPEED. AUTO starts at A1 (3D funnel on, drawn at half size since 2026-12-22) and should stay at A0–A1; if it keeps dropping to A2 or lower near a tornado, find the cost. Also add it to the Home Screen, play once, then try it in airplane mode.
-- Check on the iPhone that Bridger can no longer zoom the page in by accident (fixed 2026-12-24: pinch and double-tap are blocked; only tested in desktop Chromium).
+- Check on Bridger's iPad (Home Screen app) that the page can no longer be zoomed in by accident (2026-12-24, second try; only tested in desktop Chromium). If it still happens, first compare the VERSION date at the bottom of the menu.
 - Watch them on the dirt jumps (are the jumps easy to find? too high?) and with the boss chaser (do they get that ROAR pulls it loose?).
 - Then offer the next round of ideas (the owner likes 5–10 with a recommendation; graphics and realism lead).
 
