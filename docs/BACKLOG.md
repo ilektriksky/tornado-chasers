@@ -41,6 +41,7 @@ Nothing right now: the 2026-12-22 round has shipped.
 
 | Date | What |
 |---|---|
+| 2026-12-25 | Mega Hauler: a massive mine dump truck for chase mode that tips its bed and pours out rocks (tornadoes throw them), flattens trees without slowing, and beeps in reverse |
 | 2026-12-25 | The game updates itself: it looks for a new version when it comes back to the screen or returns to the menu, and refreshes only on the menu |
 | 2026-12-25 | Thunder Rig: a decked-out storm chaser semi for chase mode (radar, turning dish, storm lab, giant absorber tank, glow strips, air horn that big rigs answer); landing dust no longer glows white |
 | 2026-12-24 | The page can no longer be zoomed by accident (pinch, double-tap or trackpad), and goes back to normal if it ever is; the picture no longer shrinks when zoomed; new versions show up at once (the menu shows the VERSION date); Pause is no longer hidden under View on iPad and computer screens |

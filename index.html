@@ -75,7 +75,7 @@ html,body{height:100%;margin:0;overflow:hidden;background:var(--sky);color:var(-
 .tb.ramp{width:96px;height:96px;font-size:15px}body:not(.rampage) .tb.ramp{display:none}
 .tb.chase{width:88px;height:88px;font-size:14px;right:calc(164px + env(safe-area-inset-right,0px));bottom:calc(164px + env(safe-area-inset-bottom,0px));border-color:#ff8a1f}body.rampage .tb.chase{display:none}
 #tDrone{right:calc(264px + env(safe-area-inset-right,0px));bottom:calc(164px + env(safe-area-inset-bottom,0px));border-color:#7dff9a}
-#tHorn{width:68px;height:68px;right:calc(46px + env(safe-area-inset-right,0px));bottom:calc(38px + env(safe-area-inset-bottom,0px));border-color:#ffe04a}body:not(.semi) #tHorn,body.rampage #tHorn{display:none}
+#tHorn{width:68px;height:68px;right:calc(46px + env(safe-area-inset-right,0px));bottom:calc(38px + env(safe-area-inset-bottom,0px));border-color:#ffe04a}body:not(.extra) #tHorn,body.rampage #tHorn{display:none}
 #tThrow{right:calc(164px + env(safe-area-inset-right,0px));bottom:calc(164px + env(safe-area-inset-bottom,0px));border-color:#ffb41f}
 #tBaby{right:calc(286px + env(safe-area-inset-right,0px));bottom:calc(36px + env(safe-area-inset-bottom,0px));width:86px;height:86px;border-color:#b78cff}
 body.touch #keys{display:none}
@@ -91,7 +91,7 @@ h1{font-family:var(--display);font-weight:400;font-size:clamp(40px,8vw,84px);lin
   background:linear-gradient(180deg,#fff 30%,var(--siren));-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 4px 0 #000)}
 .sub{font-size:clamp(15px,2.2vw,19px);font-weight:800;color:var(--muted);margin:8px 0 18px}
 h2{font-family:var(--display);font-weight:400;font-size:17px;margin:18px 0 8px;letter-spacing:.04em}
-.vehicles{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
+.vehicles{display:grid;grid-template-columns:repeat(auto-fit,minmax(148px,1fr));gap:12px}
 .veh{background:var(--panel);border:3px solid rgba(255,255,255,.14);border-radius:16px;padding:12px;cursor:pointer;color:var(--ink);text-align:left;font-family:var(--body)}
 .veh:focus-visible,.btn:focus-visible,.diff:focus-visible{outline:3px solid var(--absorb);outline-offset:2px}
 .veh.sel{border-color:var(--siren);background:rgba(255,180,31,.12)}
@@ -1083,7 +1083,8 @@ const VEH={
   dually:{name:'Dually',desc:'The trusty pickup with double back wheels. Good at everything.',max:44,acc:24,turn:1.9,weight:1,armor:1,fw:12,tank:100,color:0xeeeeea,stripe:0xff8a1f,stats:[3,3,3,3]},
   scout:{name:'Scout',desc:'Light and super fast. Zip in, zip out!',max:58,acc:32,turn:2.3,weight:.6,armor:.65,fw:9,tank:75,color:0xd23a2a,stripe:0x1e1e1e,stats:[5,1,1,2]},
   ironclad:{name:'Ironclad',desc:'An armored tank on wheels. Slow, but it can sit inside an EF5.',max:33,acc:15,turn:1.5,weight:2.4,armor:2.6,fw:16,tank:130,color:0x5a6542,stripe:0xffc21a,stats:[1,5,5,5]},
-  semi:{name:'Thunder Rig',desc:'A giant storm chaser semi! Radar, a huge absorber tank and a LOUD horn. Slow to turn.',max:39,acc:17,turn:1.4,weight:2.6,armor:2,fw:20,tank:200,color:0x1f4f9c,stripe:0xff8a1f,stats:[2,4,5,5]},
+  semi:{name:'Thunder Rig',desc:'A giant storm chaser semi! Radar, a huge absorber tank and a LOUD horn. Slow to turn.',max:39,acc:17,turn:1.4,weight:2.6,armor:2,fw:20,tank:200,color:0x1f4f9c,stripe:0xff8a1f,stats:[2,4,5,5],eng:.7,extra:'HORN'},
+  dump:{name:'Mega Hauler',desc:'A massive mine dump truck! Trees can\'t slow it down. Tap DUMP to pour out giant rocks.',max:34,acc:15,turn:1.35,weight:3.2,armor:2.6,fw:16,tank:160,color:0xf0aa14,stripe:0x1c1c1e,stats:[1,5,5,4],eng:.5,crush:true,extra:'DUMP'},
 };
 const DIFF={
   rookie:{dmg:.4,scan:1.7,drain:34,tSpeed:.7,maxActive:2,gameOver:false,fwRegen:3},
@@ -1193,6 +1194,50 @@ function buildSemi(v,body,wheel){
   const bA=EM(0xffa010),bB=EM(0xffa010);for(const [x,z,m] of [[-1.1,8.9,bA],[1.1,8.9,bB],[-1.1,5.3,bB],[1.1,5.3,bA]])mesh(CYL,m,.12,.22,.12,x,4.27,z,tr,false);
   if(game.night){const u=new THREE.Mesh(new THREE.PlaneGeometry(6,15),new THREE.MeshBasicMaterial({map:puffTex,color:0x1a86b8,transparent:true,opacity:.6,blending:THREE.AdditiveBlending,depthWrite:false}));u.rotation.x=-Math.PI/2;u.position.set(0,.25,3.3);tr.add(u)} // blue glow under the trailer
   return {tr,trWheels:wheels,hitch:-2.5,L,sprayY:4.5,spin,beacons:[bA,bB],cam:8,nose:2.5,dash:{eye:new THREE.Vector3(.5,3.25,1.85),dir:new THREE.Vector3(.5,-.3,21.85)}}}
+// The Mega Hauler: a mine dump truck about 10 m long, 5.6 m wide and 6 m tall. No trailer: the absorber is built in (tr is an empty group).
+// The rock bed is its own group, hinged at the back, so it can tip (updateDump).
+const ROCK_MAT=new THREE.MeshLambertMaterial({color:0x7a6a58});
+function buildDump(v,root,body){
+  const paint=M(v.color),dark=M(0x1c1c1e),frame=M(0x34373b),glass=M(0x1c2a36),steel=M(0x9aa0a6),white=M(0xe9edf0),lamp=EM(0xfff6c8),red=EM(0xff3030),glow=EM(0x47d6ff);
+  const wheels=[],steer=[],W=1.45,tyre=new THREE.CylinderGeometry(1,1,1,28).rotateZ(Math.PI/2),rail=(x0,x1,z,y=3.88)=>{box(Math.abs(x1-x0),.06,.06,paint,(x0+x1)/2,y+.9,z,body);box(Math.abs(x1-x0),.05,.05,paint,(x0+x1)/2,y+.45,z,body);for(let i=0;i<=4;i++)box(.06,.9,.06,paint,x0+(x1-x0)*i/4,y+.45,z,body)};
+  function big(x,z,w,st){const piv=new THREE.Group();piv.position.set(x,W,z);root.add(piv);const g=new THREE.Group();piv.add(g);mesh(tyre,dark,w,W-.08,W-.08,0,0,0,g);
+    for(let i=0;i<22;i++){const a=i*Math.PI/11;for(const s of [-1,1]){const b=box(w*.46,.16,.2,frame,s*w*.25,Math.cos(a+s*.07)*(W-.08),Math.sin(a+s*.07)*(W-.08),g);b.rotation.x=a+s*.07}}
+    mesh(tyre,paint,w+.04,.72,.72,0,0,0,g);mesh(tyre,frame,w+.1,.5,.5,0,0,0,g);mesh(tyre,paint,w+.24,.26,.26,0,0,0,g);for(let i=0;i<8;i++){const a=i*Math.PI/4;box(w+.12,.09,.09,steel,0,Math.cos(a)*.6,Math.sin(a)*.6,g)}
+    fuse(g);wheels.push(g);if(st)steer.push(piv)}
+  for(const x of [-1,1]){big(x*2.15,2.75,1.05,true);big(x*1.72,-2.35,1.95,false)}
+  // chassis, nose, bumper with hazard stripes, lights
+  box(1.7,.9,8.6,frame,0,1.75,-.2,body);box(2.9,2,2,paint,0,2.7,3.7,body);box(2.3,1.55,.1,dark,0,2.75,4.73,body);for(let i=0;i<9;i++)box(.07,1.5,.08,steel,-1+i*.25,2.75,4.79,body);
+  box(5.3,.65,.5,paint,0,1.3,4.65,body);for(let i=0;i<8;i++){const b=box(.26,.62,.06,dark,-2.3+i*.66,1.3,4.92,body);b.rotation.z=.45}
+  for(const x of [-1,1]){for(const y of [1.95,2.3])box(.42,.26,.12,lamp,x*1.85,y,4.6,body);box(.6,.85,.3,frame,x*1.85,2.12,4.42,body);box(.5,.22,.06,red,x*1.1,1.9,-4.55,body);
+    const t=mesh(CYL,white,.42,2,.42,x*1.25,1.75,.2,body);t.rotation.x=Math.PI/2;for(const z of [-.4,.8]){const b=mesh(CYL,glow,.45,.12,.45,x*1.25,1.75,z,body);b.rotation.x=Math.PI/2}
+    box(1.15,.14,3.1,paint,x*2.2,3.4,2.8,body);box(1.15,.75,.12,paint,x*2.2,3.45,4.35,body);box(.05,.12,3,glow,x*2.8,3.6,2.8,body)}
+  // top deck with rails, the stairs across the nose
+  box(5.6,.2,3.3,frame,0,3.78,2.75,body);rail(-2.7,.2,4.35);for(const z of [1.4,2.4,3.4,4.35])box(.06,.9,.06,paint,-2.75,4.33,z,body);box(.06,.06,3,paint,-2.75,4.78,2.85,body);
+  for(let i=0;i<9;i++)box(.42,.07,.42,steel,-2+i*.4,1.75+i*.24,5.02,body);for(const y of [0,.75]){const b=box(3.75,.07,.07,y?paint:dark,-.4,2.75+y,5.24,body);b.rotation.z=.54}
+  // the cab (driver's side), filters, exhausts, radar ball, wind mast, firework tubes
+  const c=sideShape([[2.2,3.88],[2.2,5.45],[4,5.45],[4.3,4.75],[4.3,3.88]],1.9,paint,body);c.position.x=1.65;
+  const ws=box(1.6,.72,.05,glass,1.65,5.1,4.2,body);ws.rotation.x=-.405;for(const x of [.68,2.62])box(.05,.75,1.2,glass,x,5,3.2,body);box(2.05,.1,2.3,white,1.65,5.52,3.15,body);
+  for(const x of [-.5,-1.15]){mesh(CYL,steel,.24,1.1,.24,x,4.45,1.55,body);mesh(CYL,dark,.3,.15,.3,x,5.05,1.55,body)}
+  mesh(CYL,frame,.35,.4,.35,-2,4.05,3.5,body);mesh(new THREE.SphereGeometry(.55,16,10),white,1,1,1,-2,4.6,3.5,body);
+  box(1.3,.5,.8,dark,-.45,4.1,3.1,body);for(let i=0;i<8;i++)mesh(CYL,i%2?0xffb41f:0xd8324a,.11,.6,.11,-.9+(i%4)*.3,4.6,2.9+Math.floor(i/4)*.4,body).rotation.x=.2;
+  fuse(body);
+  // rock bed, built in truck coordinates then moved so its origin is the hinge
+  const bed=new THREE.Group(),in1=new THREE.Group(),HY=2.9,HZ=-3.7;bed.position.set(0,HY,HZ);in1.position.set(0,-HY,-HZ);bed.add(in1);body.add(bed);
+  for(const x of [-1,1]){sideShape([[-5.4,4.3],[-2.6,3.2],[1,3],[1.95,5.85],[-5.4,5.55]],.2,paint,in1).position.x=x*2.62;
+    for(let i=0;i<6;i++){const z=-4.7+i*1.12,y0=z<-2.6?3.2+(-2.6-z)*.39:3.1;box(.14,5.65-y0,.2,paint,x*2.78,(5.65+y0)/2,z,in1)}box(.22,.2,7.3,paint,x*2.74,5.7,-1.75,in1).rotation.x=-.04;box(.05,.08,3.6,glow,x*2.8,3.08,-.8,in1)}
+  sideShape([[-5.4,4.4],[-2.6,3.3],[1,3.1],[1,2.9],[-2.6,3.1],[-5.4,4.2]],5.2,frame,in1);sideShape([[.95,3],[1.9,5.95],[2.1,5.95],[1.2,3]],5.3,paint,in1);sideShape([[1.85,5.85],[4.8,6.15],[4.8,6.32],[1.85,6.05]],5.5,paint,in1);
+  for(const x of [-2,-1,0,1,2])box(.16,.12,2.8,paint,x,6.27,3.3,in1).rotation.x=-.1;
+  mesh(CYL,dark,.85,.4,.85,0,6.4,2.7,in1);mesh(CYL,glow,.89,.1,.89,0,6.5,2.7,in1); // absorber intake
+  const art=new THREE.PlaneGeometry(4.6,1.15);for(const x of [-1,1])mesh(art,DUMP_ART(),1,1,1,x*2.87,4.75,-1.3,in1).rotation.y=x*Math.PI/2;
+  fuse(in1);
+  const load=new THREE.Group();for(let i=0;i<46;i++){const z=rand(-4.6,1.1),x=rand(-2.1,2.1),q=rand(.45,.85),m=mesh(BLOB,ROCK_MAT,q,q*rand(.7,1),q*rand(.8,1.2),x,4.75+.95*(1-Math.abs(x)/2.6)*(1-Math.abs(z+1.6)/4.4)+rand(-.1,.2),z,load);m.rotation.set(rand(0,3),rand(0,3),0)}fuse(load);in1.add(load);
+  const fan=new THREE.Group();fan.position.set(0,6.63,2.7);for(let i=0;i<3;i++)box(1.5,.04,.2,steel,0,0,0,fan).rotation.y=i*1.047;in1.add(fan);
+  const cups=new THREE.Group();cups.position.set(-2.6,5.7,2);for(let i=0;i<3;i++){const a=i*2.094;box(.05,.05,.5,dark,Math.sin(a)*.25,0,Math.cos(a)*.25,cups).rotation.y=a;mesh(BLOB,0xff8a1f,.13,.13,.13,Math.sin(a)*.5,0,Math.cos(a)*.5,cups)}mesh(CYL,frame,.04,1.8,.04,-2.6,4.8,2,body);body.add(cups);
+  const bA=EM(0xffa010),bB=EM(0xffa010);for(const [x,m] of [[-2.5,bA],[2.5,bB]])mesh(CYL,m,.15,.28,.15,x,6.4,4.5,in1,false);
+  return {wheels,steer,tr:new THREE.Group(),trWheels:[],hitch:-1,L:1,sprayY:6.6,spin:[[fan,3],[cups,7]],beacons:[bA,bB],cam:7,nose:2.6,tail:2.8,TR:2.6,wr:W,barZ:4.2,bed,load,dumpT:0,dash:{eye:new THREE.Vector3(1.6,5.05,4.5),dir:new THREE.Vector3(1.6,-.2,24.5)}}}
+let dumpArt=null;const DUMP_ART=()=>dumpArt||(dumpArt=new THREE.MeshLambertMaterial({map:canvasTex(512,128,(c,W,H)=>{
+  c.fillStyle='#1c1c1e';c.fillRect(0,0,W,H);c.fillStyle='#f0aa14';for(const y of [0,H-18])for(let x=-20;x<W;x+=40){c.beginPath();c.moveTo(x,y+18);c.lineTo(x+18,y);c.lineTo(x+38,y);c.lineTo(x+20,y+18);c.fill()}
+  c.fillStyle='#fff';c.font='900 62px Impact,"Arial Black",sans-serif';c.textAlign='center';c.textBaseline='middle';c.fillText('MEGA HAULER',W/2,H/2+3)})}));
 function buildVehicle(key){
   const v=VEH[key];const root=new THREE.Group();root.rotation.order='YXZ';const body=new THREE.Group();root.add(body);
   const paint=M(v.color),dark=M(0x1d1f22),glass=M(0x26323d),chrome=M(0xb9bfc4),stripe=M(v.stripe),amber=EM(0xffb41f),head=EM(0xfff6c8),red=EM(0xff3030);
@@ -1216,6 +1261,7 @@ function buildVehicle(key){
     box(.45,.22,.06,head,-.65,1.65,2.66,body);box(.45,.22,.06,head,.65,1.65,2.66,body);box(2.2,.28,.25,chrome,0,1.05,2.7,body);
     wheel(-1.05,1.7,.62,.45,true);wheel(1.05,1.7,.62,.45,true);wheel(-1.05,-1.7,.62,.45);wheel(1.05,-1.7,.62,.45);hitch=-2.9;tankScale=.8;
   }else if(key==='semi'){const o=buildSemi(v,body,wheel);return Object.assign(o,{root,body,wheels,steer,steerMax})
+  }else if(key==='dump'){return Object.assign(buildDump(v,root,body),{root,body,steerMax})
   }else{
     box(2.5,.5,6.4,dark,0,1.1,0,body);box(2.8,1.7,4.6,paint,0,2.2,-.4,body);const plate=box(2.8,1.4,1.9,paint,0,1.9,2.4,body);plate.rotation.x=-.55;
     box(2.84,.18,1.4,glass,0,2.75,1.3,body);box(1.7,.8,1.7,dark,0,3.45,-.6,body);box(.5,.5,1.8,paint,0,3.6,.3,body);
@@ -1265,7 +1311,7 @@ function dressTruck(tr,key){
   tr.root.updateMatrixWorld(true);
   if(upOn('tyres')&&tr.wheels[0]){const k=1.3,r=new THREE.Box3().setFromObject(tr.wheels[0]).getSize(new THREE.Vector3()).y/2,lift=r*(k-1);
     for(const w of tr.wheels)w.scale.multiplyScalar(k);tr.body.position.y+=lift;if(!MODELS[key])for(const w of tr.wheels)w.parent.position.y+=lift;tr.root.updateMatrixWorld(true)}
-  if(upOn('bar')){const bb=new THREE.Box3().setFromObject(tr.body),z=bb.max.z-(bb.max.z-bb.min.z)*.38;
+  if(upOn('bar')){const bb=new THREE.Box3().setFromObject(tr.body),z=tr.barZ??bb.max.z-(bb.max.z-bb.min.z)*.38;
     const hit=new THREE.Raycaster(new THREE.Vector3(0,bb.max.y+5,z),new THREE.Vector3(0,-1,0)).intersectObject(tr.body,true)[0];
     const g=new THREE.Group();g.position.set(0,(hit?hit.point.y:bb.max.y)+.06,z);tr.body.add(g);box(1.7,.12,.34,M(0x1d1f22),0,0,0,g);
     const L=new THREE.MeshBasicMaterial({color:0xff2020}),Rm=new THREE.MeshBasicMaterial({color:0x2a5cff});box(.78,.2,.3,L,-.42,.15,0,g);box(.78,.2,.3,Rm,.42,.15,0,g);tr.bar={L,R:Rm}}}
@@ -2215,7 +2261,7 @@ function updatePlayer(dt){
   P.thudCd-=dt;P.mooCd-=dt;
   // The truck is two circles (nose and tail). Square buildings (hx/hz) collide as boxes, the rest as circles.
   // Push out of the wall, cancel only the wind push and speed that go INTO it, so you can always slide or drive away.
-  for(const off of [truck.nose||1.9,-1.9])for(const p of solids){if(!p.alive||airH>p.h)continue;const TR=1.7,cx=P.x+fx*off,cz=P.z+fz*off,dx=cx-p.x,dz=cz-p.z;let nx,nz,pen;
+  for(const off of [truck.nose||1.9,-(truck.tail||1.9)])for(const p of solids){if(!p.alive||airH>p.h)continue;const TR=truck.TR||1.7,cx=P.x+fx*off,cz=P.z+fz*off,dx=cx-p.x,dz=cz-p.z;let nx,nz,pen;
     if(p.hx){const ix=p.hx-Math.abs(dx),iz=p.hz-Math.abs(dz);
       if(ix>0&&iz>0){if(ix<iz){nx=Math.sign(dx)||1;nz=0;pen=ix+TR}else{nx=0;nz=Math.sign(dz)||1;pen=iz+TR}} // centre inside: shortest way out
       else{const ex=dx-clamp(dx,-p.hx,p.hx),ez=dz-clamp(dz,-p.hz,p.hz),d=Math.hypot(ex,ez);if(d>=TR)continue;nx=ex/d;nz=ez/d;pen=TR-d}}
@@ -2224,11 +2270,11 @@ function updatePlayer(dt){
     const pv=P.px*nx+P.pz*nz;if(pv<0){P.px-=pv*nx;P.pz-=pv*nz}
     const head=-(fx*nx+fz*nz)*Math.sign(P.speed); // 1 = driving straight into the wall
     if(head>0){if(Math.abs(P.speed)>6&&head>.5&&P.thudCd<=0){SFX.thud();P.thudCd=.5}P.speed*=1-.5*head}}
-  for(const p of props){
-    if(airH>1.5||!p.alive||p.inAir||p.solid)continue;const dx=p.x-P.x,dz=p.z-P.z,d2=dx*dx+dz*dz;if(d2>9)continue;
-    if(p.kind==='tree'&&!p.fallen&&Math.abs(P.speed)>4){p.fallen=true;p.fallT=0;p.obj.rotation.y=P.h+(P.speed<0?Math.PI:0);SFX.crack();P.speed*=.85}
-    else if((p.kind==='pole'||p.kind==='fence'||p.kind==='lamp')&&!p.fallen&&Math.abs(P.speed)>4){unfreeze(p);p.fallen=true;p.fallT=0;p.obj.rotation.order='YXZ';p.obj.rotation.y=P.h;SFX.crack();P.speed*=.8;if(p.kind==='lamp')poleZap(p)}
-    else if(p.kind==='hay'||p.animal){unfreeze(p);const d=Math.sqrt(d2)||.01;p.x=P.x+dx/d*3;p.z=P.z+dz/d*3;p.obj.position.set(p.x,hAt(p.x,p.z),p.z);if(p.kind==='hay')p.obj.rotation.y+=.3;if(p.animal&&P.mooCd<=0){SFX[p.kind==='pig'?'oink':p.kind==='horse'?'neigh':'moo']();P.mooCd=2}}
+  const reach=(truck.TR||1.7)+1.3;for(const p of props){
+    if(airH>1.5||!p.alive||p.inAir||p.solid)continue;const dx=p.x-P.x,dz=p.z-P.z,d2=dx*dx+dz*dz;if(d2>reach*reach)continue;
+    if(p.kind==='tree'&&!p.fallen&&Math.abs(P.speed)>4){p.fallen=true;p.fallT=0;p.obj.rotation.y=P.h+(P.speed<0?Math.PI:0);SFX.crack();if(!v.crush)P.speed*=.85}
+    else if((p.kind==='pole'||p.kind==='fence'||p.kind==='lamp')&&!p.fallen&&Math.abs(P.speed)>4){unfreeze(p);p.fallen=true;p.fallT=0;p.obj.rotation.order='YXZ';p.obj.rotation.y=P.h;SFX.crack();if(!v.crush)P.speed*=.8;if(p.kind==='lamp')poleZap(p)}
+    else if(p.kind==='hay'||p.animal){unfreeze(p);const d=Math.sqrt(d2)||.01;p.x=P.x+dx/d*reach;p.z=P.z+dz/d*reach;p.obj.position.set(p.x,hAt(p.x,p.z),p.z);if(p.kind==='hay')p.obj.rotation.y+=.3;if(p.animal&&P.mooCd<=0){SFX[p.kind==='pig'?'oink':p.kind==='horse'?'neigh':'moo']();P.mooCd=2}}
   }
   // fireworks
   P.fwCd-=dt;P.fw=Math.min(v.fw,P.fw+dt/D.fwRegen);
@@ -2262,11 +2308,28 @@ function updatePlayer(dt){
   if(air)landJump(air);
   const roll=-P.steerVis*P.speed*.004+(inCore?Math.sin(game.time*17)*.04*inCore.fx/v.weight:0);
   truck.root.rotation.set(P.slopeP-thr*.02*Math.sign(P.speed||1)+(road?0:Math.sin(game.time*22)*.008*Math.min(1,Math.abs(P.speed)/20)),P.h,roll+P.slopeR);
-  flashBar(dt);honk(dt);for(const w of truck.wheels)w.rotation.x+=P.speed*dt/.6;for(const s of truck.steer)s.rotation.y=P.steerVis*truck.steerMax;
+  flashBar(dt);honk(dt);updateDump(dt);for(const w of truck.wheels)w.rotation.x+=P.speed*dt/(truck.wr||.6);for(const s of truck.steer)s.rotation.y=P.steerVis*truck.steerMax;
   updateTrailer(dt);
   P.wind=wind;P.inCore=inCore;
   return [near,nd];
 }
+// The Mega Hauler tips its bed (H / DUMP): up for 1 s, rocks pour out, down again, and a new load is there 5 s later. The rocks are for fun:
+// they bounce, roll and lie there (the oldest is reused), and a tornado picks them up and throws them. It also beeps when it backs up.
+const ROCKS={n:0,L:[],m:new THREE.InstancedMesh(BLOB,ROCK_MAT,48),o:new THREE.Object3D()};ROCKS.m.count=0;ROCKS.m.castShadow=true;ROCKS.m.frustumCulled=false;scene.add(ROCKS.m);
+function clearRocks(){ROCKS.L.length=0;ROCKS.n=0;ROCKS.m.count=0}
+function updateDump(dt){const tk=truck;if(!tk.bed)return;
+  if(P.speed<-1){P.beep=(P.beep||0)-dt;if(P.beep<=0){P.beep=.9;tone({f0:1150,f1:1150,dur:.4,type:'square',vol:.03})}}
+  if(!tk.dumpT&&(k('KeyH')||T.horn)){tk.dumpT=dt;tk.out=0;SFX.thud();toast('LOOK OUT!\nROCKS COMING DOWN!',1.6,1)}
+  if(tk.dumpT){tk.dumpT+=dt;const q=tk.dumpT,up=clamp(q/1,0,1)*clamp((4-q)/1.2,0,1);tk.bed.rotation.x=-.9*up*up*(3-2*up);tk.load.position.set(0,0,-3*clamp((q-.7)/1.2,0,1));tk.load.visible=q<1.7||q>9;if(q>9)tk.load.position.z=0;
+    while(tk.out<16&&q>.8+tk.out*.09){tk.out++;const fx=Math.sin(P.h),fz=Math.cos(P.h),s=rand(-2,2),i=ROCKS.n++%48;
+      ROCKS.L[i]={x:P.x-fx*5.6+fz*s,y:hAt(P.x,P.z)+rand(2.6,3.6),z:P.z-fz*5.6-fx*s,vx:fx*(P.speed*.6-rand(2,6))+rand(-1,1),vy:rand(-1,1),vz:fz*(P.speed*.6-rand(2,6))+rand(-1,1),r:rand(.45,.95),a:rand(0,6),b:rand(0,6),rest:0};if(tk.out%4===1){SFX.thud();boomShake=Math.max(boomShake,.18)}}
+    if(q>9)tk.dumpT=0}
+  const L=ROCKS.L,o=ROCKS.o;for(let i=0;i<L.length;i++){const q=L[i];
+    for(const t of tornados){if(t.dying||t.grow<.9)continue;const dx=q.x-t.x,dz=q.z-t.z,d=Math.hypot(dx,dz)||1,R=coreR(t)*1.1;if(d<R&&q.y<hAt(q.x,q.z)+rand(8,22)){q.rest=0;q.vy+=40*dt;q.vx+=(-dz/d*22-q.vx-dx/d*4)*2.5*dt;q.vz+=(dx/d*22-q.vz-dz/d*4)*2.5*dt}}
+    if(!q.rest){q.vy-=20*dt;q.x+=q.vx*dt;q.y+=q.vy*dt;q.z+=q.vz*dt;const sp=Math.hypot(q.vx,q.vz);q.a+=sp*dt/q.r;const g=hAt(q.x,q.z)+q.r*.7;
+      if(q.y<g){q.y=g;q.vy=q.vy<-3?-q.vy*.3:0;const f=Math.exp(-4*dt);q.vx*=f;q.vz*=f;if(!q.vy&&sp<.4)q.rest=1}}
+    o.position.set(q.x,q.y,q.z);o.rotation.set(q.a,q.b,0);o.scale.set(q.r,q.r*.85,q.r*1.1);o.updateMatrix();ROCKS.m.setMatrixAt(i,o.matrix)}
+  ROCKS.m.count=L.length;ROCKS.m.instanceMatrix.needsUpdate=true}
 // the Thunder Rig's air horn (H / HORN); rigs close by honk back
 function honk(dt){P.hornCd=(P.hornCd||0)-dt;if(P.hornCd>0||game.veh!=='semi'||!(k('KeyH')||T.horn))return;P.hornCd=1.3;SFX.airHorn();
   if(cars.some(c=>c.p.kind==='rig'&&c.p.alive&&Math.hypot(c.p.x-P.x,c.p.z-P.z)<120))setTimeout(()=>SFX.horn(.8),1300)}
@@ -2415,7 +2478,7 @@ function setModeUI(){
   const r=game.mode==='rampage';document.body.classList.toggle('rampage',r);
   $('lWave').textContent=r?'SIZE':'WAVE';$('lKills').textContent=r?'SMASHED':'STOPPED';$('lDmg').textContent=r?'TOWN LEFT':'TOWN DAMAGE';
   $('tFire').innerHTML=r?'BOOST':'FIRE<br>WORKS';$('tAbsorb').textContent=r?'ROAR':'ABSORB';
-  $('keys').textContent=r?'W A S D move · hold SPACE boost · E roar · Q babies · F throw · P pause':'W A S D or arrows to drive · SPACE fireworks · hold E absorber · R probe · G drone · C view · P pause'+(game.veh==='semi'?' · H horn':'');
+  $('keys').textContent=r?'W A S D move · hold SPACE boost · E roar · Q babies · F throw · P pause':'W A S D or arrows to drive · SPACE fireworks · hold E absorber · R probe · G drone · C view · P pause'+(VEH[game.veh].extra?' · H '+VEH[game.veh].extra.toLowerCase():'');
 }
 function startRampage(){
   showDash(false);setModeUI();initAudio();clearDynamic();buildWorld(1337);
@@ -2873,7 +2936,7 @@ function playUpdate(dt){
   if((hudFrame++&1)===0)updateHUD(near,nd);
   if((miniFrame++%4)===0)drawMini();
   if(AU.ctx){const c=near?clamp(1-nd/(coreR(near)*7),0,1):0,tn=AU.ctx.currentTime;AU.windG.gain.setTargetAtTime(.05+c*c*.9,tn,.15);AU.windF.frequency.setTargetAtTime(250+c*1400,tn,.15);
-    AU.engO.frequency.setTargetAtTime((42+Math.abs(P.speed)*2.2)*(game.veh==='semi'?.7:1),tn,.1);AU.engG.gain.setTargetAtTime(P.wreck?0:.035+Math.min(1,Math.abs(P.speed)/40)*.03,tn,.1)}
+    AU.engO.frequency.setTargetAtTime((42+Math.abs(P.speed)*2.2)*(VEH[game.veh].eng||1),tn,.1);AU.engG.gain.setTargetAtTime(P.wreck?0:.035+Math.min(1,Math.abs(P.speed)/40)*.03,tn,.1)}
   if(game.diff==='pro'&&dmgPct()>=1)gameOver();
 }
 function menuUpdate(dt){
@@ -2890,13 +2953,13 @@ function clearDynamic(){
   debris=[];for(const r of rockets)scene.remove(r.m);rockets=[];spL.fill(0);spPos.fill(-999);
   for(const b of bolts)scene.remove(b.line);bolts=[];
   for(const f of FISH)scene.remove(f.m);FISH.length=0;
-  for(const q of PROBES)scene.remove(q.m);PROBES.length=0;DRONE.st='home';DRONE.cd=0;DRONE.m.visible=false;
+  for(const q of PROBES)scene.remove(q.m);PROBES.length=0;clearRocks();DRONE.st='home';DRONE.cd=0;DRONE.m.visible=false;
   ME=null;BOSS=null;cars=[];chasers=[];tips.length=0;clearClear();dropCell();
 }
 function setupMenuScene(){clearDynamic();buildWorld(1337);P.x=40;P.z=-30;const t=spawnTornado(3,true);t.x=60;t.z=-40;t.age=10}
 function startGame(){
   if(game.mode==='rampage')return startRampage();
-  setModeUI();document.body.classList.toggle('semi',game.veh==='semi');
+  setModeUI();{const x=VEH[game.veh].extra;document.body.classList.toggle('extra',!!x);$('tHorn').textContent=x||''}
   initAudio();clearDynamic();buildWorld(1337);
   if(truck){scene.remove(truck.root,truck.tr)}applyUpgrades(game.veh);truck=buildVehicle(game.veh);dressTruck(truck,game.veh);addCarLights(truck.root);scene.add(truck.root,truck.tr);
   const v=VEH[game.veh];Object.assign(P,{hp:100,fw:v.fw,tank:v.tank,fwCd:0,wreck:null,hintT:0,probes:3,probeQ:false});$('probeN').textContent=3;placeTruckAtHQ();R_ST.carT=0;for(let i=0;i<4;i++)spawnCar(true,true);
