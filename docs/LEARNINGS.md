@@ -24,6 +24,12 @@ Rules that describe how the game works belong in [CLAUDE.md](../CLAUDE.md); this
 - **No sRGB output in this renderer.** `prepModel` converts glTF linear colours to sRGB and marks textures Linear so models match the hand-made materials. Shiny PBR with no env map bloomed to white, which is why untextured parts became Lambert.
 - **GLB clones share materials.** Change a material for one object (lit windows, paint) only on a clone, and give a patched clone a `customProgramCacheKey` so three.js doesn't reuse the unpatched program.
 - **Masks made from glTF atlases need `flipY=false`** to line up with the model's UVs.
+- **Noise that turns at different speeds winds up.** `angle + time*speed(h)` looks fine for the first seconds and after a minute is a stack of tight rings. Every screenshot test before 2026-12-25 ran at a small `game.time` and missed it. Test looks at `game.time` 100 or more; turn patterns as one piece.
+- **A texture that drifts with time needs `RepeatWrapping`.** The sky photo was clamped, so a wedge of smeared stripes grew across the sky as `game.time` rose (15% of the horizon after 100 s).
+- **`cameraPosition` is 0 in Lambert, Basic and Points shaders** (three.js r128 only sets it for Shader, Phong, Toon and Standard materials). The shared fog chunk now builds the view vector from `mvPosition` and `viewMatrix`.
+- **A see-through layer drawn after the funnel tints it even when it is behind.** The cloud deck was drawn last and greyed the funnel; a flying tree in front of the deck then looked white, because it blocked the deck and showed the true funnel colour. When something looks oddly bright, check what is missing there.
+- **Fog on a see-through sprite or layer high in the sky makes it pale**, because fog goes toward the horizon colour and the sky behind is dark. Scud has fog off; the fog colour darkens with view height.
+- **To find which layer draws an artifact, hide them one at a time** (`t.layers[i].m.visible=false`, `t.dbr`, `t.scud`, `t.pts`) and for a two-sided layer zero the alpha of one face. Don't set `visible=true` on the core shells in Fancy: `updateTornadoVisual` hides them.
 - **Storm layers don't write depth**, so `renderOrder` decides what covers what. The rain curtain is split into a far and near wall so rain behind a tornado never paints over it.
 
 - **A `rep()` anchor can match twice on one line** (the menu handlers repeat `querySelectorAll('[data-s]')` inside themselves). Use a longer anchor; the patch helper asserts the count, so nothing is half-applied.
