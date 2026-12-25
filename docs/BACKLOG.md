@@ -41,6 +41,7 @@ Nothing right now: the 2026-12-22 round has shipped.
 
 | Date | What |
 |---|---|
+| 2026-12-25 | The 3D storm rebuilt as one real cloud: churning dust, a soft funnel that shears and re-forms, debris with real shapes, no more cut edges when the camera is close or inside; the funnel stays round you when you drive in, with a clearing for your truck |
 | 2026-12-25 | Tornado realism by a Fable agent: solid, lumpy funnels lit by the sun that turn as one piece (the old pattern wound up into rings the longer you played), a darker EF10 wedge, better rain, wall cloud and small funnels, no smeared stripe in the sky; the funnel opens up around your truck when you're inside |
 | 2026-12-25 | Mega Hauler: a massive mine dump truck for chase mode that tips its bed and pours out rocks (tornadoes throw them), flattens trees without slowing, and beeps in reverse |
 | 2026-12-25 | The game updates itself: it looks for a new version when it comes back to the screen or returns to the menu, and refreshes only on the menu |
