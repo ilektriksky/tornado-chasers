@@ -2924,7 +2924,7 @@ function togglePause(){
 function toMenu(){showDash(false);
   game.state='menu';document.body.classList.remove('rampage');['over','paused','hud','touch'].forEach(id=>$(id).classList.add('hidden'));$('menu').classList.remove('hidden');
   if(AU.ctx){AU.ctx.resume();AU.windG.gain.value=0;AU.engG.gain.value=0}
-  if(truck){scene.remove(truck.root,truck.tr);truck=null}setupMenuScene();saveGarage();renderGarage();
+  if(truck){scene.remove(truck.root,truck.tr);truck=null}setupMenuScene();saveGarage();renderGarage();checkNew();
 }
 
 // ================= INPUT / MENU UI =================
@@ -2975,6 +2975,12 @@ renderGarage();$('camBtn').onclick=toggleView;$('tl').onclick=()=>{fpsOn=!fpsOn;
 // worker is in charge, so hand it the list of what has been loaded so far (again after a while, for models that come in late).
 if('serviceWorker' in navigator&&isSecureContext)addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').then(()=>navigator.serviceWorker.ready).then(r=>{
   const send=()=>r.active&&r.active.postMessage([location.href.split(/[?#]/)[0],new URL('./',location).href,...performance.getEntriesByType('resource').map(e=>e.name)]);for(const s of [0,6,30])setTimeout(send,s*1000)}).catch(()=>{})});
+
+// The Home Screen app wakes up on the page it had, so when it comes back to the screen (and on every return to the menu) ask whether a newer
+// one has been published. Reload only on the menu, never during a game. Offline the request fails and nothing happens.
+function checkNew(){if(game.state!=='menu'||location.protocol==='file:')return;
+  fetch(location.href.split('#')[0],{method:'HEAD',cache:'no-store'}).then(r=>{if(r.ok&&game.state==='menu'&&Date.parse(r.headers.get('last-modified'))>Date.parse(document.lastModified)+1000)location.reload()}).catch(()=>{})}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkNew()});
 
 setupMenuScene();
 requestAnimationFrame(frame);
