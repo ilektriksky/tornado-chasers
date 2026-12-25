@@ -10,6 +10,7 @@ The ten-feature sprint picked on 2026-12-13 has shipped (see **Shipped** in [BAC
 - Look at the new tornado look on a real screen (debris cloud, scud, clear slot, sunlit funnel, touchdown, lifting, haze and rain shafts) and ask the kids if it looks more real. Tune `DBR` colours and debris density if it's too dark or too blobby.
 - Check on the iPhone 17 Pro Max: tap the score box to see SPEED. AUTO starts at A1 (3D funnel on, drawn at half size since 2026-12-22) and should stay at A0–A1; if it keeps dropping to A2 or lower near a tornado, find the cost. Also add it to the Home Screen, play once, then try it in airplane mode.
 - Check on Bridger's iPad (Home Screen app) that the page can no longer be zoomed in by accident (2026-12-24, second try; only tested in desktop Chromium). If it still happens, first compare the VERSION date at the bottom of the menu.
+- Thunder Rig: the owner offered to make Meshy models. When `semi.glb` and `semi-trailer.glb` arrive, swap them in (see Thunder Rig in CLAUDE.md). Ask the kids if it turns too slowly.
 - Watch them on the dirt jumps (are the jumps easy to find? too high?) and with the boss chaser (do they get that ROAR pulls it loose?).
 - Then offer the next round of ideas (the owner likes 5–10 with a recommendation; graphics and realism lead).
 

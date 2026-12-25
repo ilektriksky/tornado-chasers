@@ -75,6 +75,7 @@ html,body{height:100%;margin:0;overflow:hidden;background:var(--sky);color:var(-
 .tb.ramp{width:96px;height:96px;font-size:15px}body:not(.rampage) .tb.ramp{display:none}
 .tb.chase{width:88px;height:88px;font-size:14px;right:calc(164px + env(safe-area-inset-right,0px));bottom:calc(164px + env(safe-area-inset-bottom,0px));border-color:#ff8a1f}body.rampage .tb.chase{display:none}
 #tDrone{right:calc(264px + env(safe-area-inset-right,0px));bottom:calc(164px + env(safe-area-inset-bottom,0px));border-color:#7dff9a}
+#tHorn{width:68px;height:68px;right:calc(46px + env(safe-area-inset-right,0px));bottom:calc(38px + env(safe-area-inset-bottom,0px));border-color:#ffe04a}body:not(.semi) #tHorn,body.rampage #tHorn{display:none}
 #tThrow{right:calc(164px + env(safe-area-inset-right,0px));bottom:calc(164px + env(safe-area-inset-bottom,0px));border-color:#ffb41f}
 #tBaby{right:calc(286px + env(safe-area-inset-right,0px));bottom:calc(36px + env(safe-area-inset-bottom,0px));width:86px;height:86px;border-color:#b78cff}
 body.touch #keys{display:none}
@@ -90,7 +91,7 @@ h1{font-family:var(--display);font-weight:400;font-size:clamp(40px,8vw,84px);lin
   background:linear-gradient(180deg,#fff 30%,var(--siren));-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 4px 0 #000)}
 .sub{font-size:clamp(15px,2.2vw,19px);font-weight:800;color:var(--muted);margin:8px 0 18px}
 h2{font-family:var(--display);font-weight:400;font-size:17px;margin:18px 0 8px;letter-spacing:.04em}
-.vehicles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.vehicles{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
 .veh{background:var(--panel);border:3px solid rgba(255,255,255,.14);border-radius:16px;padding:12px;cursor:pointer;color:var(--ink);text-align:left;font-family:var(--body)}
 .veh:focus-visible,.btn:focus-visible,.diff:focus-visible{outline:3px solid var(--absorb);outline-offset:2px}
 .veh.sel{border-color:var(--siren);background:rgba(255,180,31,.12)}
@@ -187,6 +188,7 @@ body.touch #rbl .lbl{font-size:10px}
   <div class="tb act" id="tAbsorb" data-k="absorb">ABSORB</div>
   <div class="tb chase" id="tDrone" data-k="drone"><span>DRONE<br><span id="droneN"></span></span></div>
   <div class="tb chase" id="tProbe" data-k="probe"><span>PROBE<br><span id="probeN">3</span></span></div>
+  <div class="tb" id="tHorn" data-k="horn">HORN</div>
   <div class="tb ramp" id="tThrow" data-k="throw">THROW</div>
   <div class="tb ramp" id="tBaby" data-k="baby">BABIES</div>
 </div>
@@ -1081,6 +1083,7 @@ const VEH={
   dually:{name:'Dually',desc:'The trusty pickup with double back wheels. Good at everything.',max:44,acc:24,turn:1.9,weight:1,armor:1,fw:12,tank:100,color:0xeeeeea,stripe:0xff8a1f,stats:[3,3,3,3]},
   scout:{name:'Scout',desc:'Light and super fast. Zip in, zip out!',max:58,acc:32,turn:2.3,weight:.6,armor:.65,fw:9,tank:75,color:0xd23a2a,stripe:0x1e1e1e,stats:[5,1,1,2]},
   ironclad:{name:'Ironclad',desc:'An armored tank on wheels. Slow, but it can sit inside an EF5.',max:33,acc:15,turn:1.5,weight:2.4,armor:2.6,fw:16,tank:130,color:0x5a6542,stripe:0xffc21a,stats:[1,5,5,5]},
+  semi:{name:'Thunder Rig',desc:'A giant storm chaser semi! Radar, a huge absorber tank and a LOUD horn. Slow to turn.',max:39,acc:17,turn:1.4,weight:2.6,armor:2,fw:20,tank:200,color:0x1f4f9c,stripe:0xff8a1f,stats:[2,4,5,5]},
 };
 const DIFF={
   rookie:{dmg:.4,scan:1.7,drain:34,tSpeed:.7,maxActive:2,gameOver:false,fwRegen:3},
@@ -1127,6 +1130,69 @@ function onModelLoaded(){ // swap the new model in if a game is already running
 if(THREE.GLTFLoader){const ld=new THREE.GLTFLoader();
   for(const [k,url] of Object.entries(MODEL_FILES))ld.load(url,g=>{prepModel(g.scene);MODELS[k]=g.scene;onModelLoaded()},undefined,e=>console.warn('Model failed to load, using the built-in one:',url,e));
   for(const [k,d] of Object.entries(PROP_MODELS))ld.load(d.file,g=>{prepModel(g.scene);MODELS[k]=g.scene;onPropModelLoaded(k)},undefined,e=>console.warn('Model failed to load, using the built-in one:',d.file,e))}
+// Fuse the plain meshes directly inside g into one mesh per material (a detailed model then costs a handful of draw calls, not a hundred)
+function fuse(g){const by=new Map();
+  for(const o of [...g.children]){if(!o.isMesh)continue;o.updateMatrix();const q=o.geometry.index?o.geometry.toNonIndexed():o.geometry.clone();q.applyMatrix4(o.matrix);if(!by.has(o.material))by.set(o.material,[]);by.get(o.material).push(q);g.remove(o)}
+  for(const [mt,L] of by){const geo=new THREE.BufferGeometry();
+    for(const [n,k] of [['position',3],['normal',3],['uv',2]]){const a=new Float32Array(L.reduce((t,q)=>t+q.attributes.position.count,0)*k);let i=0;for(const q of L){a.set(q.attributes[n].array,i);i+=q.attributes.position.count*k}geo.setAttribute(n,new THREE.BufferAttribute(a,k))}
+    mesh(geo,mt,1,1,1,0,0,0,g)}}
+// a solid from its side outline [[z,y],...], w wide, centred on x
+function sideShape(pts,w,mt,g){const b=.07,e=new THREE.ExtrudeGeometry(new THREE.Shape(pts.map(p=>new THREE.Vector2(p[0],p[1]))),{depth:w-2*b,bevelEnabled:true,bevelSize:b,bevelThickness:b,bevelSegments:2});e.translate(0,0,b-w/2);e.rotateY(-Math.PI/2);return mesh(e,mt,1,1,1,0,0,0,g)}
+let semiArt=null; // the trailer's side picture, drawn once
+const SEMI_ART=()=>semiArt||(semiArt=new THREE.MeshLambertMaterial({map:canvasTex(512,320,(c,W,H)=>{
+  const g=c.createLinearGradient(0,0,0,H);g.addColorStop(0,'#1b2733');g.addColorStop(1,'#3b5168');c.fillStyle=g;c.fillRect(0,0,W,H);
+  for(let i=0;i<26;i++){const y=28+i*8.5,w=120*Math.pow(1-i/27,1.5)+9;c.fillStyle=i%2?'#c9d3dc':'#8c9aa8';c.beginPath();c.ellipse(395+Math.sin(i*.45)*9,y,w,7,-.1,0,7);c.fill()}
+  c.fillStyle='#ffb41f';c.beginPath();for(const [x,y] of [[300,20],[238,140],[280,140],[232,250],[345,112],[300,112],[345,20]])c.lineTo(x,y);c.fill();
+  c.fillStyle='#ff8a1f';c.fillRect(0,H-52,W,52);c.textBaseline='middle';c.fillStyle='#fff';c.font='900 78px Impact,"Arial Black",sans-serif';c.fillText('STORM',18,72);c.fillText('CHASER',18,152);
+  c.fillStyle='#1b2733';c.font='900 34px Impact,"Arial Black",sans-serif';c.fillText('MOBILE STORM LAB',18,H-25)})}));
+// The Thunder Rig: a long-nosed sleeper semi (its body group gets the paint) and a storm lab trailer. The trailer's origin is on the ground between its axles.
+function buildSemi(v,body,wheel){
+  const paint=M(v.color),dark=M(0x1a1c1f),frame=M(0x2d3136),glass=M(0x1c2a36),chrome=M(0xc9ced3),stripe=M(v.stripe),white=M(0xe9edf0),lamp=EM(0xfff6c8),amber=EM(0xffb41f),red=EM(0xff3030),glow=EM(0x47d6ff);
+  // tractor
+  box(1.1,.35,7.4,dark,0,.95,-.1,body);
+  sideShape([[1.95,1.05],[1.95,2.4],[1.3,3.4],[.7,3.65],[-.2,4.1],[-1.05,4.15],[-1.05,1.05]],2.4,paint,body);
+  sideShape([[1.7,1.1],[1.7,2.5],[3.95,2.2],[4.1,1.95],[4.1,1.1]],1.8,paint,body);
+  const ws=box(2.05,.98,.05,glass,0,2.93,1.73,body);ws.rotation.x=-.576;const mid=box(.07,1,.08,dark,0,2.94,1.75,body);mid.rotation.x=-.576;
+  const vis=box(2.3,.07,.5,paint,0,3.42,1.6,body);vis.rotation.x=.25;
+  for(const x of [-1,1]){
+    box(.05,.72,.85,glass,x*1.2,2.8,.95,body);box(.05,.4,.55,glass,x*1.2,3,-.45,body);box(.04,1.7,.04,dark,x*1.21,2.1,.42,body);
+    box(.05,.2,3,stripe,x*1.2,2.1,.42,body);box(.05,.09,3,glow,x*1.2,1.9,.42,body);box(.05,.2,2.1,stripe,x*.91,1.9,2.95,body);
+    // front mudguards, headlights, mirrors, tanks, steps, chimneys
+    const f=[[2.05,1.15],[2.2,1.4],[2.5,1.58],[3.35,1.58],[3.75,1.4],[4.1,1.15],[3.8,1.15],[3.5,1.35],[2.6,1.35],[2.3,1.15]],fm=sideShape(f,.55,paint,body);fm.position.x=x*1.05;
+    box(.42,.3,.12,chrome,x*.95,1.62,4.05,body);box(.34,.22,.06,lamp,x*.95,1.62,4.12,body);box(.3,.1,.06,amber,x*.95,1.38,4.12,body);
+    box(.1,.6,.28,chrome,x*1.5,2.85,1.7,body);box(.35,.05,.05,dark,x*1.35,3.05,1.7,body);
+    const tk=mesh(CYL,chrome,.36,1.7,.36,x*1,.86,.5,body);tk.rotation.x=Math.PI/2;for(const z of [0,1]){const b=mesh(CYL,dark,.38,.08,.38,x*1,.86,z,body);b.rotation.x=Math.PI/2}
+    mesh(CYL,chrome,.12,3.3,.12,x*1.32,3.05,-.75,body);mesh(CYL,dark,.17,1.2,.17,x*1.32,2.3,-.75,body);
+    box(.75,.06,2.7,dark,x*.88,1.32,-2.35,body);box(.7,.5,.04,dark,x*.88,.75,-3.78,body);box(.25,.12,.05,red,x*.88,1.1,-3.8,body);
+    for(const z of [-.45,-.75])mesh(CYL,0xd8324a,.11,.55,.11,x*.85,4.45,z,body).rotation.x=.25;for(const z of [-.45,-.75])mesh(CYL,0xffb41f,.11,.55,.11,x*.6,4.45,z,body).rotation.x=.25;box(.6,.22,.75,dark,x*.72,4.22,-.6,body)}
+  box(1.45,1.15,.1,chrome,0,1.68,4.12,body);for(let i=0;i<6;i++)box(1.3,.09,.06,dark,0,1.26+i*.17,4.17,body);
+  box(2.5,.34,.3,chrome,0,.8,4.2,body);for(const y of [1.15,1.6])box(2.3,.1,.1,dark,0,y,4.5,body);for(const x of [-1.1,-.45,.45,1.1])box(.1,.95,.1,dark,x,1.2,4.48,body); // bull bar
+  box(1.9,.16,.2,dark,0,3.82,.85,body);for(let i=0;i<6;i++)box(.24,.18,.08,lamp,-.75+i*.3,3.86,.97,body); // roof spotlights
+  for(let i=0;i<5;i++)box(.14,.07,.1,amber,-.8+i*.4,3.52,1.3,body);
+  box(1,.12,1,chrome,0,1.25,-2.5,body);
+  for(const x of [-1.03,1.03])wheel(x,3,.58,.42,true);for(const z of [-1.75,-3.05])for(const x of [-.88,.88])wheel(x,z,.58,.82,false);
+  fuse(body);
+  // storm lab trailer
+  const tr=new THREE.Group(),L=8.6,wheels=[],spin=[];
+  box(2.3,.22,11.6,frame,0,1.42,3.3,tr);box(.9,.3,8,dark,0,1.2,2.6,tr);
+  box(2.5,2.6,4,white,0,2.83,7.1,tr);box(2.54,.12,4.04,stripe,0,4.1,7.1,tr);box(1.1,1.7,.06,dark,0,2.6,5.08,tr);
+  const art=new THREE.PlaneGeometry(3.85,2.35);for(const x of [-1,1]){const a=mesh(art,SEMI_ART(),1,1,1,x*1.27,2.82,7.1,tr);a.rotation.y=x*Math.PI/2}
+  const T=(rad,len,m,z)=>{const c=mesh(CYL,m,rad,len,rad,0,2.8,z,tr);c.rotation.x=Math.PI/2;return c};
+  T(1.2,6,white,1.4);for(const z of [-1.6,4.4])mesh(new THREE.SphereGeometry(1.2,18,10),white,1,1,.35,0,2.8,z,tr);
+  for(const z of [-1.2,.5,2.3,4]){T(1.24,.3,frame,z);T(1.26,.12,glow,z)}
+  mesh(CYL,frame,.75,.5,.75,0,4.1,1.4,tr);mesh(CYL,glow,.79,.1,.79,0,4.2,1.4,tr);mesh(CYL,dark,.62,.04,.62,0,4.36,1.4,tr);
+  for(const x of [-1,1]){box(.08,.08,11.5,glow,x*1.17,1.3,3.3,tr);box(.06,.5,5,frame,x*1.15,.95,3.9,tr);box(.3,.16,.05,red,x*.85,1.42,-2.53,tr);box(.5,.55,.04,dark,x*.85,.8,-1.6,tr)
+    for(let i=0;i<5;i++)box(.05,.09,.14,amber,x*1.17,1.46,-1.9+i*2.5,tr);for(const z of [6.6,7.4])box(.1,1,.12,dark,x*.75,.85,z,tr);
+    for(const z of [.68,-.68]){const w=mesh(CYL,0x161616,.58,.8,.58,x*.82,.58,z,null);w.geometry=new THREE.CylinderGeometry(1,1,1,16).rotateZ(Math.PI/2);w.scale.set(.8,.58,.58);mesh(w.geometry,chrome,1.04,.5,.5,0,0,0,w,false);mesh(BOX,dark,1.06,.25,1.3,0,0,0,w,false);tr.add(w);wheels.push(w)}}
+  // on the lab roof: a radar ball, a turning dish and a wind mast; flashing beacons on the corners
+  mesh(CYL,frame,.5,.3,.5,0,4.28,8.1,tr);mesh(new THREE.SphereGeometry(.75,18,12),white,1,1,1,0,4.95,8.1,tr);mesh(CYL,dark,.05,1.9,.05,.95,5.1,5.4,tr);mesh(CYL,frame,.1,.7,.1,0,4.5,6.3,tr);
+  const loose=wheels.map(w=>(tr.remove(w),w));fuse(tr);tr.add(...loose);
+  const dish=new THREE.Group();dish.position.set(0,4.95,6.3);const d=mesh(DOME,white,.95,.4,.95,0,.35,.25,dish);d.rotation.x=-Math.PI*.62;d.material=new THREE.MeshLambertMaterial({color:0xe9edf0,side:THREE.DoubleSide});mesh(CYL,0xff8a1f,.04,.8,.04,0,.4,-.35,dish).rotation.x=Math.PI/2-.4;
+  const cups=new THREE.Group();cups.position.set(.95,6.05,5.4);for(let i=0;i<3;i++){const a=i*2.094;box(.05,.05,.5,dark,Math.sin(a)*.25,0,Math.cos(a)*.25,cups).rotation.y=a;mesh(BLOB,stripe,.13,.13,.13,Math.sin(a)*.5,0,Math.cos(a)*.5,cups)}
+  const fan=new THREE.Group();fan.position.set(0,4.42,1.4);for(let i=0;i<3;i++)box(1.15,.03,.16,chrome,0,0,0,fan).rotation.y=i*1.047;tr.add(dish,cups,fan);spin.push([dish,1.6],[cups,7],[fan,3]);
+  const bA=EM(0xffa010),bB=EM(0xffa010);for(const [x,z,m] of [[-1.1,8.9,bA],[1.1,8.9,bB],[-1.1,5.3,bB],[1.1,5.3,bA]])mesh(CYL,m,.12,.22,.12,x,4.27,z,tr,false);
+  if(game.night){const u=new THREE.Mesh(new THREE.PlaneGeometry(6,15),new THREE.MeshBasicMaterial({map:puffTex,color:0x1a86b8,transparent:true,opacity:.6,blending:THREE.AdditiveBlending,depthWrite:false}));u.rotation.x=-Math.PI/2;u.position.set(0,.25,3.3);tr.add(u)} // blue glow under the trailer
+  return {tr,trWheels:wheels,hitch:-2.5,L,sprayY:4.5,spin,beacons:[bA,bB],cam:8,nose:2.5,dash:{eye:new THREE.Vector3(.5,3.25,1.85),dir:new THREE.Vector3(.5,-.3,21.85)}}}
 function buildVehicle(key){
   const v=VEH[key];const root=new THREE.Group();root.rotation.order='YXZ';const body=new THREE.Group();root.add(body);
   const paint=M(v.color),dark=M(0x1d1f22),glass=M(0x26323d),chrome=M(0xb9bfc4),stripe=M(v.stripe),amber=EM(0xffb41f),head=EM(0xfff6c8),red=EM(0xff3030);
@@ -1149,6 +1215,7 @@ function buildVehicle(key){
     box(1.8,.12,2.2,dark,0,2.8,-.5,body);box(1.5,.18,.3,amber,0,2.95,.5,body);box(.9,.4,.9,dark,0,3.05,-1.3,body);for(let i=0;i<3;i++)mesh(CYL,0xd8324a,.13,.5,.13,-.3+i*.3,3.4,-1.3,body);
     box(.45,.22,.06,head,-.65,1.65,2.66,body);box(.45,.22,.06,head,.65,1.65,2.66,body);box(2.2,.28,.25,chrome,0,1.05,2.7,body);
     wheel(-1.05,1.7,.62,.45,true);wheel(1.05,1.7,.62,.45,true);wheel(-1.05,-1.7,.62,.45);wheel(1.05,-1.7,.62,.45);hitch=-2.9;tankScale=.8;
+  }else if(key==='semi'){const o=buildSemi(v,body,wheel);return Object.assign(o,{root,body,wheels,steer,steerMax})
   }else{
     box(2.5,.5,6.4,dark,0,1.1,0,body);box(2.8,1.7,4.6,paint,0,2.2,-.4,body);const plate=box(2.8,1.4,1.9,paint,0,1.9,2.4,body);plate.rotation.x=-.55;
     box(2.84,.18,1.4,glass,0,2.75,1.3,body);box(1.7,.8,1.7,dark,0,3.45,-.6,body);box(.5,.5,1.8,paint,0,3.6,.3,body);
@@ -1202,7 +1269,9 @@ function dressTruck(tr,key){
     const hit=new THREE.Raycaster(new THREE.Vector3(0,bb.max.y+5,z),new THREE.Vector3(0,-1,0)).intersectObject(tr.body,true)[0];
     const g=new THREE.Group();g.position.set(0,(hit?hit.point.y:bb.max.y)+.06,z);tr.body.add(g);box(1.7,.12,.34,M(0x1d1f22),0,0,0,g);
     const L=new THREE.MeshBasicMaterial({color:0xff2020}),Rm=new THREE.MeshBasicMaterial({color:0x2a5cff});box(.78,.2,.3,L,-.42,.15,0,g);box(.78,.2,.3,Rm,.42,.15,0,g);tr.bar={L,R:Rm}}}
-function flashBar(){if(!truck||!truck.bar)return;const on=Math.floor(game.time*10)%2===0,side=Math.floor(game.time*2.5)%2;
+function flashBar(dt){
+  if(truck&&truck.spin){for(const [g,s] of truck.spin)g.rotation.y+=s*(1+(P.wind||0)*3)*dt;truck.beacons.forEach((m,i)=>m.color.setHex(Math.floor(game.time*3)%2===i?0xffa010:0x3a2404))}
+  if(!truck||!truck.bar)return;const on=Math.floor(game.time*10)%2===0,side=Math.floor(game.time*2.5)%2;
   truck.bar.L.color.setHex(side===0&&on?0xff2020:0x3a0808);truck.bar.R.color.setHex(side===1&&on?0x2a5cff:0x080c3a)}
 function renderGarage(){
   $('bank').textContent=`★ ${GAR.bank.toLocaleString()} points to spend`;
@@ -2057,6 +2126,7 @@ const SFX={
   boom(v=1){noiseHit({dur:2.6,freq:110,vol:1.2*v,buf:'brown'});noiseHit({dur:1,freq:600,vol:.7*v});noiseHit({dur:.5,freq:2800,type:'bandpass',vol:.3*v});noiseHit({dur:1.6,freq:300,vol:.5*v,delay:.15})},
   oink(){tone({f0:420,f1:260,dur:.16,type:'sawtooth',vol:.05});tone({f0:400,f1:250,dur:.16,type:'sawtooth',vol:.05,delay:.2})},
   neigh(){tone({f0:900,f1:600,dur:.7,type:'sawtooth',vol:.035});tone({f0:700,f1:1000,dur:.3,type:'triangle',vol:.04,delay:.05})},
+  airHorn(){for(const f of [147,185,220,294])tone({f0:f*.96,f1:f,dur:1.2,type:'sawtooth',vol:.075})},
   horn(v=1){for(const f of [220,277])tone({f0:f,f1:f*.98,dur:.7,type:'sawtooth',vol:.05*v})},
   wreck(){noiseHit({dur:1.2,freq:500,vol:.8});noiseHit({dur:.6,freq:3000,type:'bandpass',vol:.3,delay:.1})},
 };
@@ -2145,7 +2215,7 @@ function updatePlayer(dt){
   P.thudCd-=dt;P.mooCd-=dt;
   // The truck is two circles (nose and tail). Square buildings (hx/hz) collide as boxes, the rest as circles.
   // Push out of the wall, cancel only the wind push and speed that go INTO it, so you can always slide or drive away.
-  for(const off of [1.9,-1.9])for(const p of solids){if(!p.alive||airH>p.h)continue;const TR=1.7,cx=P.x+fx*off,cz=P.z+fz*off,dx=cx-p.x,dz=cz-p.z;let nx,nz,pen;
+  for(const off of [truck.nose||1.9,-1.9])for(const p of solids){if(!p.alive||airH>p.h)continue;const TR=1.7,cx=P.x+fx*off,cz=P.z+fz*off,dx=cx-p.x,dz=cz-p.z;let nx,nz,pen;
     if(p.hx){const ix=p.hx-Math.abs(dx),iz=p.hz-Math.abs(dz);
       if(ix>0&&iz>0){if(ix<iz){nx=Math.sign(dx)||1;nz=0;pen=ix+TR}else{nx=0;nz=Math.sign(dz)||1;pen=iz+TR}} // centre inside: shortest way out
       else{const ex=dx-clamp(dx,-p.hx,p.hx),ez=dz-clamp(dz,-p.hz,p.hz),d=Math.hypot(ex,ez);if(d>=TR)continue;nx=ex/d;nz=ez/d;pen=TR-d}}
@@ -2192,11 +2262,14 @@ function updatePlayer(dt){
   if(air)landJump(air);
   const roll=-P.steerVis*P.speed*.004+(inCore?Math.sin(game.time*17)*.04*inCore.fx/v.weight:0);
   truck.root.rotation.set(P.slopeP-thr*.02*Math.sign(P.speed||1)+(road?0:Math.sin(game.time*22)*.008*Math.min(1,Math.abs(P.speed)/20)),P.h,roll+P.slopeR);
-  flashBar();for(const w of truck.wheels)w.rotation.x+=P.speed*dt/.6;for(const s of truck.steer)s.rotation.y=P.steerVis*truck.steerMax;
+  flashBar(dt);honk(dt);for(const w of truck.wheels)w.rotation.x+=P.speed*dt/.6;for(const s of truck.steer)s.rotation.y=P.steerVis*truck.steerMax;
   updateTrailer(dt);
   P.wind=wind;P.inCore=inCore;
   return [near,nd];
 }
+// the Thunder Rig's air horn (H / HORN); rigs close by honk back
+function honk(dt){P.hornCd=(P.hornCd||0)-dt;if(P.hornCd>0||game.veh!=='semi'||!(k('KeyH')||T.horn))return;P.hornCd=1.3;SFX.airHorn();
+  if(cars.some(c=>c.p.kind==='rig'&&c.p.alive&&Math.hypot(c.p.x-P.x,c.p.z-P.z)<120))setTimeout(()=>SFX.horn(.8),1300)}
 function updateTrailer(dt=0){
   const fx=Math.sin(P.h),fz=Math.cos(P.h);const hx=P.x+fx*truck.hitch,hz=P.z+fz*truck.hitch;
   let vx=hx-P.tx,vz=hz-P.tz;const d=Math.hypot(vx,vz)||1;vx/=d;vz/=d;P.tx=hx-vx*truck.L;P.tz=hz-vz*truck.L;
@@ -2215,7 +2288,7 @@ function ride(o,gy,onRamp,sp,dt){
   const a=o.air;o.y=gy;o.air=0;o.vy=0;o.ramp=false;return a}
 // Points for a jump: air time, wheels straight on landing, and being near a tornado. They go in the garage bank like all points.
 function landJump(air){const fx=Math.sin(P.h),fz=Math.cos(P.h);SFX.thud();boomShake=Math.max(boomShake,Math.min(.5,air*.35));
-  for(let i=0;i<40;i++){const a=Math.random()*6.283;spark(P.x+Math.cos(a)*2,hAt(P.x,P.z)+.3,P.z+Math.sin(a)*2,Math.cos(a)*rand(3,8)+fx*4,rand(1,5),Math.sin(a)*rand(3,8)+fz*4,rand(.4,.8),.42,.33,.22,-10)}
+  for(let i=0;i<40;i++){const a=Math.random()*6.283;spark(P.x+Math.cos(a)*2,hAt(P.x,P.z)+.3,P.z+Math.sin(a)*2,Math.cos(a)*rand(3,8)+fx*4,rand(1,5),Math.sin(a)*rand(3,8)+fz*4,rand(.4,.8),.09,.07,.045,-10)}
   if(air<.35){P.jumpNear=false;return}
   let pts=Math.round(air*10)*10,msg=`${air>=1.3?'HUGE AIR':air>=.8?'BIG AIR':'NICE JUMP'}! ${air.toFixed(1)} s`;
   if(Math.abs(P.steerVis)<.35){pts+=50;msg+='\nCLEAN LANDING!'}
@@ -2229,8 +2302,8 @@ function updateCamera(dt,near,nd){
   if(game.view==='dash')return dashCam(dt,near,nd);
   const fx=Math.sin(P.h),fz=Math.cos(P.h);
   const close=near?clamp(1-nd/(coreR(near)*6),0,1):0;
-  const back=19+close*8,up=9.5+close*6;
-  const tgt=new THREE.Vector3(P.x-fx*back,up+truck.root.position.y,P.z-fz*back);
+  const far=truck.cam||0,back=19+far+close*8,up=9.5+far*.9+close*6; // the semi is long: sit further back, up and to one side, so the cab shows past its trailer
+  const side=far*.75,tgt=new THREE.Vector3(P.x-fx*back+fz*side,up+truck.root.position.y,P.z-fz*back-fx*side);
   camPos.lerp(tgt,1-Math.exp(-4.5*dt));
   let minY=hAt(camPos.x,camPos.z)+2.5;for(const p of solids){if(!p.alive)continue;const dx=camPos.x-p.x,dz=camPos.z-p.z;
     const near=p.hx?Math.hypot(Math.max(0,Math.abs(dx)-p.hx),Math.max(0,Math.abs(dz)-p.hz))<3.5:Math.hypot(dx,dz)<p.r+2.5; // boxes for square buildings
@@ -2238,7 +2311,7 @@ function updateCamera(dt,near,nd){
   if(camPos.y<minY)camPos.y=lerp(camPos.y,minY,1-Math.exp(-10*dt));
   const shake=(P.inCore?P.inCore.fx*.12:0)+(P.wind||0)*.08+boomShake;
   camera.position.set(camPos.x+rand(-shake,shake),camPos.y+rand(-shake,shake),camPos.z+rand(-shake,shake));
-  lookAt.lerp(new THREE.Vector3(P.x+fx*9,truck.root.position.y+2.5+close*10,P.z+fz*9),1-Math.exp(-6*dt));
+  lookAt.lerp(new THREE.Vector3(P.x+fx*(9-far),truck.root.position.y+2.5+close*10,P.z+fz*(9-far)),1-Math.exp(-6*dt));
   camera.lookAt(lookAt);
 }
 
@@ -2342,7 +2415,7 @@ function setModeUI(){
   const r=game.mode==='rampage';document.body.classList.toggle('rampage',r);
   $('lWave').textContent=r?'SIZE':'WAVE';$('lKills').textContent=r?'SMASHED':'STOPPED';$('lDmg').textContent=r?'TOWN LEFT':'TOWN DAMAGE';
   $('tFire').innerHTML=r?'BOOST':'FIRE<br>WORKS';$('tAbsorb').textContent=r?'ROAR':'ABSORB';
-  $('keys').textContent=r?'W A S D move · hold SPACE boost · E roar · Q babies · F throw · P pause':'W A S D or arrows to drive · SPACE fireworks · hold E absorber · R probe · G drone · C view · P pause';
+  $('keys').textContent=r?'W A S D move · hold SPACE boost · E roar · Q babies · F throw · P pause':'W A S D or arrows to drive · SPACE fireworks · hold E absorber · R probe · G drone · C view · P pause'+(game.veh==='semi'?' · H horn':'');
 }
 function startRampage(){
   showDash(false);setModeUI();initAudio();clearDynamic();buildWorld(1337);
@@ -2800,7 +2873,7 @@ function playUpdate(dt){
   if((hudFrame++&1)===0)updateHUD(near,nd);
   if((miniFrame++%4)===0)drawMini();
   if(AU.ctx){const c=near?clamp(1-nd/(coreR(near)*7),0,1):0,tn=AU.ctx.currentTime;AU.windG.gain.setTargetAtTime(.05+c*c*.9,tn,.15);AU.windF.frequency.setTargetAtTime(250+c*1400,tn,.15);
-    AU.engO.frequency.setTargetAtTime(42+Math.abs(P.speed)*2.2,tn,.1);AU.engG.gain.setTargetAtTime(P.wreck?0:.035+Math.min(1,Math.abs(P.speed)/40)*.03,tn,.1)}
+    AU.engO.frequency.setTargetAtTime((42+Math.abs(P.speed)*2.2)*(game.veh==='semi'?.7:1),tn,.1);AU.engG.gain.setTargetAtTime(P.wreck?0:.035+Math.min(1,Math.abs(P.speed)/40)*.03,tn,.1)}
   if(game.diff==='pro'&&dmgPct()>=1)gameOver();
 }
 function menuUpdate(dt){
@@ -2823,7 +2896,7 @@ function clearDynamic(){
 function setupMenuScene(){clearDynamic();buildWorld(1337);P.x=40;P.z=-30;const t=spawnTornado(3,true);t.x=60;t.z=-40;t.age=10}
 function startGame(){
   if(game.mode==='rampage')return startRampage();
-  setModeUI();
+  setModeUI();document.body.classList.toggle('semi',game.veh==='semi');
   initAudio();clearDynamic();buildWorld(1337);
   if(truck){scene.remove(truck.root,truck.tr)}applyUpgrades(game.veh);truck=buildVehicle(game.veh);dressTruck(truck,game.veh);addCarLights(truck.root);scene.add(truck.root,truck.tr);
   const v=VEH[game.veh];Object.assign(P,{hp:100,fw:v.fw,tank:v.tank,fwCd:0,wreck:null,hintT:0,probes:3,probeQ:false});$('probeN').textContent=3;placeTruckAtHQ();R_ST.carT=0;for(let i=0;i<4;i++)spawnCar(true,true);

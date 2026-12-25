@@ -41,6 +41,7 @@ Nothing right now: the 2026-12-22 round has shipped.
 
 | Date | What |
 |---|---|
+| 2026-12-25 | Thunder Rig: a decked-out storm chaser semi for chase mode (radar, turning dish, storm lab, giant absorber tank, glow strips, air horn that big rigs answer); landing dust no longer glows white |
 | 2026-12-24 | The page can no longer be zoomed by accident (pinch, double-tap or trackpad), and goes back to normal if it ever is; the picture no longer shrinks when zoomed; new versions show up at once (the menu shows the VERSION date); Pause is no longer hidden under View on iPad and computer screens |
 | 2026-12-22 | Half-size 3D tornado (AUTO; about a quarter of the drawing cost, same look), wind pulling toward tornadoes (grass, trees, fields, skidding leaves and dust), dirt jumps with stunt points, boss chaser in Be the Tornado, Home Screen app that works offline; phone HUD no longer hides View under ABSORB |
 | 2026-12-16 | Touchdown and life cycle (dust whirl first, the funnel lowers in stages, swells and narrows, lifts now and then), haze (thicker low, bluish far, warm toward the sun) with distant rain shafts; Rampage hail is now occasional hailstorms of grey ice over a wide patch (it was constant, narrow and glowing); cooling-tower steam no longer glows through fog |
